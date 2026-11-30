@@ -343,6 +343,9 @@
     <Setter Property="Margin" Value="2,2,2,0"/>
     <Setter Property="VerticalAlignment" Value="Top"/>
   </Style>
+  <Style Selector="md|MarkdownRenderer.secondary TextBlock.ListBlockNumber">
+    <Setter Property="Margin" Value="0"/>    
+  </Style>
   <Style Selector="TextBlock.ListBlockBullet">
     <Setter Property="FontFamily" Value="{DynamicResource SansFontFamily}"/>
     <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
@@ -370,6 +373,9 @@
       <!-- U+25AB -->
       <Setter Property="Text" Value="▫"/>
     </Style>
+  </Style>
+  <Style Selector="md|MarkdownRenderer.secondary TextBlock.ListBlockBullet">
+    <Setter Property="Margin" Value="0"/>    
   </Style>
   <Style Selector="md|MarkdownTableGrid">
     <Setter Property="ColumnSpacing" Value="0" />
