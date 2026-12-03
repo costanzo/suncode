@@ -425,7 +425,7 @@ fn child_sessions_are_linked_hidden_from_primary_lists_and_interrupted_on_recove
 fn seeded_model_catalog_matches_current_provider_limits_and_capabilities() {
     let store = Store::open_memory().unwrap();
     let models = store.llm_models(false).unwrap();
-    assert_eq!(models.len(), 27);
+    assert_eq!(models.len(), 40);
     let model = |id: &str| {
         models
             .iter()
@@ -433,6 +433,7 @@ fn seeded_model_catalog_matches_current_provider_limits_and_capabilities() {
             .unwrap_or_else(|| panic!("missing seeded model {id}"))
     };
     let deepseek_flash = model("deepseek-v4-flash");
+    assert_eq!(deepseek_flash.display_name, "DeepSeek V4.1 Flash 1017");
     assert_eq!(deepseek_flash.request_model, "deepseek-flash");
     assert_eq!(deepseek_flash.context_tokens, 1_000_000);
     assert_eq!(deepseek_flash.max_output_tokens, Some(384_000));
@@ -451,6 +452,13 @@ fn seeded_model_catalog_matches_current_provider_limits_and_capabilities() {
         assert!(!qwen.supports_reasoning_effort);
         assert!(!qwen.supports_computer_use);
     }
+    let qwen4 = model("qwen4-max");
+    assert_eq!(qwen4.request_model, "qwen4-max");
+    assert_eq!(qwen4.context_tokens, 991_808);
+    assert_eq!(qwen4.auto_compact_tokens, 975_424);
+    assert_eq!(qwen4.max_output_tokens, Some(262_144));
+    assert!(qwen4.supports_tool_use && qwen4.supports_vision && qwen4.supports_structured_output);
+    assert_eq!(qwen4.reasoning_efforts, ["low", "high", "xhigh"]);
     for id in ["glm-5.2", "glm-5.3", "glm-5.3-flash"] {
         let glm = model(id);
         assert_eq!(glm.context_tokens, 1_000_000);
@@ -479,6 +487,25 @@ fn seeded_model_catalog_matches_current_provider_limits_and_capabilities() {
         assert!(openai.supports_reasoning_effort);
     }
     assert_eq!(model("gpt-5.5").request_model, "gpt-5.6-terra");
+    for (id, input_limit, supports_none) in [
+        ("gpt-6.2-astra", 922_000, false),
+        ("gpt-6.2-sol", 922_000, false),
+        ("gpt-6.1-terra", 1_050_000, true),
+        ("gpt-6-luna", 1_050_000, true),
+    ] {
+        let openai = model(id);
+        assert_eq!(openai.request_model, id);
+        assert_eq!(openai.context_tokens, input_limit);
+        assert_eq!(openai.auto_compact_tokens, input_limit - 16_384);
+        assert_eq!(openai.max_output_tokens, Some(128_000));
+        assert_eq!(
+            openai
+                .reasoning_efforts
+                .iter()
+                .any(|effort| effort == "none"),
+            supports_none
+        );
+    }
     let kimi_k2 = model("kimi-k2.7-code");
     assert_eq!(kimi_k2.context_tokens, 262_144);
     assert_eq!(kimi_k2.max_output_tokens, Some(32_768));
@@ -486,6 +513,13 @@ fn seeded_model_catalog_matches_current_provider_limits_and_capabilities() {
     let kimi_k3 = model("kimi-k3");
     assert_eq!(kimi_k3.context_tokens, 1_000_000);
     assert!(kimi_k3.supports_vision);
+    for id in ["kimi-k3.1-pro", "kimi-k3.1-pro-highspeed"] {
+        let kimi = model(id);
+        assert_eq!(kimi.request_model, id);
+        assert_eq!(kimi.context_tokens, 1_048_576);
+        assert!(kimi.supports_vision && kimi.supports_tool_use);
+        assert_eq!(kimi.reasoning_efforts, ["low", "high", "max"]);
+    }
     for id in ["claude-opus-5", "claude-sonnet-5"] {
         let claude = model(id);
         assert_eq!(claude.context_tokens, 1_000_000);
@@ -522,6 +556,16 @@ fn seeded_model_catalog_matches_current_provider_limits_and_capabilities() {
     assert!(!hy4.supports_reasoning_effort);
     assert!(hy4.reasoning_efforts.is_empty());
     assert!(!hy4.supports_computer_use);
+    for id in ["hy4", "hy4-flash"] {
+        let hy4 = model(id);
+        assert_eq!(hy4.request_model, id);
+        assert_eq!(hy4.context_tokens, 960_000);
+        assert_eq!(hy4.auto_compact_tokens, 943_616);
+        assert_eq!(hy4.max_output_tokens, Some(64_000));
+        assert!(hy4.supports_streaming && hy4.supports_tool_use && hy4.supports_vision);
+        assert!(hy4.supports_structured_output);
+        assert!(hy4.reasoning_efforts.is_empty());
+    }
     let providers = store.llm_model_providers(true).unwrap();
     assert_eq!(providers.len(), 12);
     let tencent = providers
@@ -549,6 +593,14 @@ fn seeded_model_catalog_matches_current_provider_limits_and_capabilities() {
     }
     for (id, provider, context, output, structured, efforts) in [
         (
+            "MiniMax-M3.1-Flash",
+            "minimax",
+            1_000_000,
+            None,
+            false,
+            vec!["low", "medium", "high", "xhigh", "max"],
+        ),
+        (
             "MiniMax-M3.1-Flash-Preview",
             "minimax",
             1_000_000,
@@ -574,6 +626,14 @@ fn seeded_model_catalog_matches_current_provider_limits_and_capabilities() {
             vec!["minimal", "low", "medium", "high", "xhigh", "max"],
         ),
         (
+            "muse-ember-1.0",
+            "meta",
+            1_048_576,
+            Some(524_288),
+            true,
+            vec!["minimal", "low", "medium", "high", "xhigh", "max"],
+        ),
+        (
             "mimo-v2.6-pro",
             "mimo",
             1_048_576,
@@ -583,6 +643,14 @@ fn seeded_model_catalog_matches_current_provider_limits_and_capabilities() {
         ),
         (
             "mimo-v2.6-flash",
+            "mimo",
+            1_048_576,
+            Some(131_072),
+            true,
+            vec!["none", "high"],
+        ),
+        (
+            "mimo-v2.6-pro-ultraspeed",
             "mimo",
             1_048_576,
             Some(131_072),
@@ -605,6 +673,15 @@ fn seeded_model_catalog_matches_current_provider_limits_and_capabilities() {
         assert_eq!(entry.reasoning_efforts, efforts);
         assert!(!entry.supports_computer_use);
     }
+    let minimax_m4 = model("MiniMax-M4");
+    assert_eq!(minimax_m4.request_model, "MiniMax-M4");
+    assert_eq!(minimax_m4.context_tokens, 1_000_000);
+    assert!(minimax_m4.supports_streaming && minimax_m4.supports_tool_use);
+    assert!(!minimax_m4.supports_vision);
+    assert_eq!(
+        minimax_m4.reasoning_efforts,
+        ["low", "medium", "high", "xhigh", "max"]
+    );
     let xai = providers
         .iter()
         .find(|item| item.provider_id == "xai")
@@ -640,6 +717,7 @@ fn seeded_model_catalog_matches_current_provider_limits_and_capabilities() {
         assert_eq!(grok.reasoning_efforts, efforts);
         assert!(!grok.supports_computer_use);
     }
+    assert!(!model("grok-build-0.1").enabled);
 }
 
 #[test]
@@ -653,9 +731,10 @@ fn reopening_existing_catalog_adds_new_providers_and_preserves_provider_settings
             .with_secret_store(secrets.clone());
         let mut connection = store.connection.lock().unwrap();
         connection.batch_execute(
-            "DELETE FROM llm_model WHERE provider_id IN ('xai', 'minimax', 'meta', 'mimo');
-             DELETE FROM llm_model WHERE model_id='glm-5.3-flash';
-             DELETE FROM llm_model_provider WHERE provider_id IN ('xai', 'minimax', 'meta', 'mimo');
+            "DELETE FROM llm_model WHERE provider_id IN ('minimax', 'meta', 'mimo');
+             DELETE FROM llm_model WHERE model_id IN ('glm-5.3-flash', 'gpt-6.2-astra', 'qwen4-max', 'hy4', 'hy4-flash');
+             DELETE FROM llm_model_provider WHERE provider_id IN ('minimax', 'meta', 'mimo');
+             UPDATE llm_model SET enabled=1 WHERE model_id='grok-build-0.1';
              UPDATE llm_model_provider SET endpoint='https://gateway.example.test/v1' WHERE provider_id='openai';",
         ).unwrap();
         drop(connection);
@@ -679,7 +758,7 @@ fn reopening_existing_catalog_adds_new_providers_and_preserves_provider_settings
             Some("test-existing-key")
         );
         let models = store.llm_models(true).unwrap();
-        assert_eq!(models.len(), 27);
+        assert_eq!(models.len(), 39);
         assert_eq!(
             models
                 .iter()
@@ -688,11 +767,31 @@ fn reopening_existing_catalog_adds_new_providers_and_preserves_provider_settings
                 .collect::<Vec<_>>(),
             ["glm-5.2", "glm-5.3", "glm-5.3-flash"]
         );
-        for (provider, ids) in [
-            ("minimax", ["MiniMax-M3.1-Flash-Preview", "MiniMax-M3"]),
-            ("meta", ["muse-wonder-1.0", "muse-spark-1.3"]),
-            ("mimo", ["mimo-v2.6-pro", "mimo-v2.6-flash"]),
-        ] {
+        let models_by_provider: [(&str, &[&str]); 4] = [
+            (
+                "minimax",
+                &[
+                    "MiniMax-M4",
+                    "MiniMax-M3.1-Flash",
+                    "MiniMax-M3.1-Flash-Preview",
+                    "MiniMax-M3",
+                ],
+            ),
+            (
+                "meta",
+                &["muse-wonder-1.0", "muse-spark-1.3", "muse-ember-1.0"],
+            ),
+            (
+                "mimo",
+                &[
+                    "mimo-v2.6-pro",
+                    "mimo-v2.6-flash",
+                    "mimo-v2.6-pro-ultraspeed",
+                ],
+            ),
+            ("tencent", &["hy4", "hy4-flash", "hy4-preview"]),
+        ];
+        for (provider, ids) in models_by_provider {
             assert_eq!(
                 models
                     .iter()
@@ -702,23 +801,14 @@ fn reopening_existing_catalog_adds_new_providers_and_preserves_provider_settings
                 ids
             );
         }
-        let grok_ids = store
-            .llm_models(true)
-            .unwrap()
-            .into_iter()
+        let grok_ids = models
+            .iter()
             .filter(|item| item.provider_id == "xai")
-            .map(|item| item.model_id)
+            .map(|item| item.model_id.as_str())
             .collect::<Vec<_>>();
-        assert_eq!(
-            grok_ids,
-            [
-                "grok-4.7",
-                "grok-4.6",
-                "grok-4.5",
-                "grok-4.3",
-                "grok-build-0.1"
-            ]
-        );
+        assert_eq!(grok_ids, ["grok-4.7", "grok-4.6", "grok-4.5", "grok-4.3"]);
+        assert!(models.iter().any(|model| model.model_id == "qwen4-max"));
+        assert!(models.iter().any(|model| model.model_id == "gpt-6.2-astra"));
     }
 }
 
