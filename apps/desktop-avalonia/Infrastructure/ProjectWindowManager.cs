@@ -14,19 +14,19 @@ namespace SunCode.Desktop.Infrastructure;
 internal sealed class ProjectWindowManager
 {
     private readonly ProjectWindowRegistry<WorkspaceWindow> _registry = new();
-    private readonly Window _hubWindow;
+    private readonly ProjectHubHost _hub;
     private readonly Func<IEnumerable<Window>> _allWindows;
     private readonly UiStateStore? _uiStateStore;
     private readonly AppSettingsViewModel? _appSettings;
     private MergedWorkspaceWindow? _mergedWindow;
 
     public ProjectWindowManager(
-        Window hubWindow,
+        ProjectHubHost hub,
         Func<IEnumerable<Window>> allWindows,
         UiStateStore? uiStateStore,
         AppSettingsViewModel? appSettings)
     {
-        _hubWindow = hubWindow;
+        _hub = hub;
         _allWindows = allWindows;
         _uiStateStore = uiStateStore;
         _appSettings = appSettings;
@@ -74,7 +74,7 @@ internal sealed class ProjectWindowManager
             window.PrepareForShow();
             window.Show();
             window.Activate();
-            _hubWindow.Hide();
+            _hub.Hide();
             DiagnosticLog.Info("project.window", $"open window shown project={project.ProjectId}");
             
             await viewModel.InitializeAsync();
@@ -88,6 +88,8 @@ internal sealed class ProjectWindowManager
             }
             
             Track(project.ProjectId, window, viewModel);
+            // Close only after tracking: until then an abandoned open still needs the hidden hub. 
+            _hub.Release();
             DiagnosticLog.Info("project.window", $"open complete project={project.ProjectId}");
             await window.CompleteProjectOpenAsync();
         }
@@ -113,8 +115,7 @@ internal sealed class ProjectWindowManager
         if (!alreadyClosed) window.Close();
         viewModel.Dispose();
         if (_registry.Count > 0) return;
-        _hubWindow.Show();
-        _hubWindow.Activate();
+        _hub.Show();
     }
 
     public void MergeAllProjectWindows()
@@ -146,9 +147,9 @@ internal sealed class ProjectWindowManager
             merged.AddProject(projectId, source);
             source.ReleaseForMerge();
         }
-        _hubWindow.Hide();
         merged.Show();
         merged.Activate();
+        _hub.Release();
     }
 
     /// <summary>
@@ -198,7 +199,7 @@ internal sealed class ProjectWindowManager
         _registry.Register(projectId, window);
         window.Closed += (_, _) =>
         {
-            if (!window.IsReleasedForMerge) ProjectWindowClosed(projectId, viewModel);
+            if (!window.IsReleasedForMerge) ProjectWindowClosed(projectId, viewModel, window.IsClosingForShutdown);
         };
     }
 
@@ -216,13 +217,13 @@ internal sealed class ProjectWindowManager
         return window;
     }
     
-    private void CloseReleasedProject(string projectId, WorkspaceWindow released)
+    private void CloseReleasedProject(string projectId, WorkspaceWindow released, bool shuttingDown = false)
     {
         if (released.DataContext is not DesktopViewModel viewModel) return;
         released.Workspace.ClosePreview();
         viewModel.SavePanelGeometry();
         viewModel.SaveRegionState();
-        ProjectWindowClosed(projectId, viewModel);
+        ProjectWindowClosed(projectId, viewModel, shuttingDown);
     }
 
     private void CloseMergedProject(string projectId)
@@ -281,26 +282,24 @@ internal sealed class ProjectWindowManager
         _mergedWindow = null;
         foreach (var projectId in merged.ProjectIds.ToArray())
         {
-            if (merged.RemoveProject(projectId) is { } source) CloseReleasedProject(projectId, source);
+            if (merged.RemoveProject(projectId) is { } source) CloseReleasedProject(projectId, source, merged.IsClosingForShutdown);
         }
     }
 
-    private void ProjectWindowClosed(string projectId, DesktopViewModel viewModel)
+    private void ProjectWindowClosed(string projectId, DesktopViewModel viewModel, bool shuttingDown)
     {
         viewModel.Dispose();
         _registry.Remove(projectId);
-        if (_registry.Count == 0)
-        {
-            _hubWindow.Show();
-            _hubWindow.Activate();
-        }
+        // Runs from Closed, before the desktop lifetime counts its windows. During
+        // application shutdown a new hub would be counted and cancel the shutdown.
+        if (!shuttingDown && _registry.Count == 0) _hub.Show();
     }
 
-    private Window ResolveOriginWindow()
+    private Window? ResolveOriginWindow()
     {
         var windows = _allWindows().ToArray();
         return windows.FirstOrDefault(window => window is WorkspaceWindow && window.IsActive && window.IsVisible)
             ?? windows.FirstOrDefault(window => window is WorkspaceWindow && window.IsVisible)
-            ?? _hubWindow;
+            ?? _hub.Current;
     }
 }

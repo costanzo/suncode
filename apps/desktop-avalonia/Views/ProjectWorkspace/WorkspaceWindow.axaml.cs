@@ -28,6 +28,8 @@ public partial class WorkspaceWindow : Window
     
     internal bool IsReleasedForMerge { get; set; }
     
+    internal bool IsClosingForShutdown { get; private set; }
+    
     public WorkspaceWindow() : this(new ProjectWorkspace(), adoptedWorkspace: false)
     {
     }
@@ -50,6 +52,7 @@ public partial class WorkspaceWindow : Window
                 ActiveWorkspace?.UpdateWindowCaptionButtons(WindowState);
         };
         Closing += OnClosing;
+        Closing += (_, _) => _desktopMenus?.Detach();
         Activated += async (_, _) =>
         {
             UpdateTrafficLightFocus(true);
@@ -123,7 +126,7 @@ public partial class WorkspaceWindow : Window
 
     private void OnClosing(object? sender, WindowClosingEventArgs e)
     {
-        
+        IsClosingForShutdown = e.CloseReason is WindowCloseReason.ApplicationShutdown or WindowCloseReason.OSShutdown;
         if (!IsReleasedForMerge) _workspace?.ClosePreview();
         _mcpLoadTimer.Stop();
         if (!IsMergedHost) ViewModel.SessionEntered -= SessionEntered;
@@ -156,6 +159,8 @@ public partial class WorkspaceWindow : Window
             : null;
         screen ??= OriginWindow is { } origin ? Screens.ScreenFromWindow(origin) : null;
         screen ??= Screens.Primary;
+        // Only placement needs the origin; keeping it would retain a closed window.
+        OriginWindow = null;
         var geometry = WorkspaceWindowGeometry.Resolve(saved, screen?.WorkingArea, screen?.Scaling ?? 1);
         _restoringWindowGeometry = true;
         try

@@ -13,15 +13,16 @@ namespace SunCode.Desktop.Infrastructure;
 // a merged window's menus follow its selected project rather than its first tab.
 internal sealed class DesktopMenuController
 {
-    private readonly Func<Window?> _owner;
-    private readonly Func<DesktopViewModel?> _model;
-    private readonly Func<ProjectWorkspace?> _workspace;
-    private readonly Func<Task> _openProject;
+    private Func<Window?> _owner;
+    private Func<DesktopViewModel?> _model;
+    private Func<ProjectWorkspace?> _workspace;
+    private Func<Task> _openProject;
     private readonly List<Action> _refresh = [];
     private readonly List<Action> _populate = [];
-    private readonly List<MenuItem> _barGroups = [];
+    private List<MenuItem> _barGroups = [];
     private readonly Dictionary<NativeMenu, MenuItem> _barMenus = [];
     private readonly List<(KeyGesture Gesture, Func<bool> Execute)> _shortcuts = [];
+    private readonly Dictionary<NativeMenuItem, Action> _nativeClicks = [];
 
     internal NativeMenu Menu { get; } = new();
     internal IReadOnlyList<MenuItem> BarGroups => _barGroups;
@@ -54,13 +55,60 @@ internal sealed class DesktopMenuController
         BuildView();
         BuildWindow();
         BuildHelp();
-        Menu.NeedsUpdate += (_, _) => Refresh();
+        Menu.NeedsUpdate += MenuNeedsUpdate;
         Refresh();
         // Collapsed menu items are not a reliable hotkey host. Handle application
         // shortcuts at the window before focused text/terminal controls consume them.
         // AppKit continues to dispatch native menu gestures on macOS.
         if (!OperatingSystem.IsMacOS() && Owner is { } window)
             window.AddHandler(InputElement.KeyDownEvent, ShortcutKeyDown, RoutingStrategies.Tunnel);
+    }
+
+    /// <summary>
+    /// Releases the window, its view model and everything dynamic menus captured.
+    /// Call once the owning window has closed; the menus do nothing afterward.
+    /// </summary>
+    internal void Detach()
+    {
+        _nativeClicks.Clear();
+        _refresh.Clear();
+        _populate.Clear();
+        _shortcuts.Clear();
+        _barGroups.Clear();
+        // A new list: the old one may still be a workspace menu bar's ItemSource.
+        _barGroups = [];
+        _owner = static () => null;
+        _model = static () => null;
+        _workspace = static () => null;
+        _openProject = static () => Task.CompletedTask;
+    }
+    
+    // A method group, not a lambda: a lambda would share its closure with the 
+    // bar items built alongside it and keep them reachable from the native menu.
+    private void MenuNeedsUpdate(object? sender, EventArgs args) => Refresh();
+
+    private void OnNativeClick(NativeMenuItem item, Action execute)
+    {
+        _nativeClicks[item] = execute;
+        item.Click += NativeItemClicked;
+    }
+
+    // Dynamic entries are rebuilt on every populate; forget the previous ones,
+    // including nested choice menus, or every refresh keeps a full copy alive.
+    private void Forget(NativeMenu menu)
+    {
+        foreach (var item in menu.Items.OfType<NativeMenuItem>())
+        {
+            _nativeClicks.Remove(item);
+            if (item.Menu is not { } nested) continue;
+            _barMenus.Remove(nested);
+            Forget(nested);
+        }
+    }
+    
+    private void NativeItemClicked(object? sender, EventArgs args)
+    {
+        if (sender is NativeMenuItem item && _nativeClicks.TryGetValue(item, out var execute)) execute();
     }
 
     private void ShortcutKeyDown(object? sender, KeyEventArgs args)
@@ -94,7 +142,7 @@ internal sealed class DesktopMenuController
         };
         _refresh.Add(() => group.Header = L(name, fallback));
         _refresh.Add(() => barGroup.Header = L(name, fallback));
-        menu.NeedsUpdate += (_, _) => Refresh();
+        menu.NeedsUpdate += MenuNeedsUpdate;
         Menu.Items.Add(group);
         _barGroups.Add(barGroup);
         _barMenus[menu] = barGroup;
@@ -133,7 +181,7 @@ internal sealed class DesktopMenuController
             return true;
         }
         if (gesture is not null && windowShortcut) _shortcuts.Add((gesture, Execute));
-        item.Click += (_, _) => Execute();
+        OnNativeClick(item, () => Execute());
         barItem.Click += (_, _) => Execute();
         _refresh.Add(Update);
         Update();
@@ -157,11 +205,12 @@ internal sealed class DesktopMenuController
         });
         _populate.Add(() =>
         {
+            Forget(menu);
             menu.Items.Clear();
             barItem.Items.Clear();
             populate(menu);
         });
-        menu.NeedsUpdate += (_, _) => Refresh();
+        menu.NeedsUpdate += MenuNeedsUpdate;
         parent.Items.Add(item);
         FindBarMenu(parent).Items.Add(barItem);
         _barMenus[menu] = barItem;
@@ -200,7 +249,7 @@ internal sealed class DesktopMenuController
             Workspace?.CloseWindowsMenu();
             Refresh();
         }
-        item.Click += (_, _) => Execute();
+        OnNativeClick(item, Execute);
         barItem.Click += (_, _) => Execute();
         menu.Items.Add(item);
         FindBarMenu(menu).Items.Add(barItem);

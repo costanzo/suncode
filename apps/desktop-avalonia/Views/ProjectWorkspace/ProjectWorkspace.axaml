@@ -234,28 +234,43 @@
                 <ColumnDefinition Width="{Binding Layout.ReviewWidth}" />
               </Grid.ColumnDefinitions>
 
+              <!-- Optional panels are deferred until first shown; see DeferredContent -->
               <Grid Grid.Column="0" IsVisible="{Binding Layout.EffectiveNavigationVisible}">
-                <navigation:ProjectSidebar IsVisible="{Binding Layout.EffectiveSessionSidebarVisible}" />
-                <navigation:ProjectExplorer IsVisible="{Binding Layout.EffectiveExplorerSidebarVisible}" />
+                <controls:DeferredContent IsVisible="{Binding Layout.EffectiveSessionSidebarVisible}">
+                  <DataTemplate><navigation:ProjectSidebar /></DataTemplate>
+                </controls:DeferredContent>
+                <controls:DeferredContent IsVisible="{Binding Layout.EffectiveExplorerSidebarVisible}">
+                  <DataTemplate><navigation:ProjectExplorer /></DataTemplate>
+                </controls:DeferredContent>
               </Grid>
 
               <Border Grid.Column="1" Classes="resize-handle vertical" Tag="Navigation" IsVisible="{Binding Layout.EffectiveNavigationVisible}" />
 
               <Grid Grid.Column="2" IsVisible="{Binding Layout.PreviewChatVisible}">
                 <chat:ChatArea x:Name="ChatArea" IsVisible="{Binding IsConversationVisible}" />
-                <editor:ReadOnlyEditor IsVisible="{Binding IsEditorVisible}" />
-                <chat:ChildSessionDetail IsVisible="{Binding IsChildSessionVisible}" />
+                <controls:DeferredContent IsVisible="{Binding IsEditorVisible}">
+                  <DataTemplate><editor:ReadOnlyEditor /></DataTemplate>
+                </controls:DeferredContent>
+                <controls:DeferredContent IsVisible="{Binding IsChildSessionVisible}">
+                  <DataTemplate><chat:ChildSessionDetail /></DataTemplate>
+                </controls:DeferredContent>
               </Grid>
 
               <Border Grid.Column="3" Classes="resize-handle vertical" Tag="Preview" IsVisible="{Binding Layout.EffectivePreviewVisible}" />
 
-              <preview:BrowserPreviewPane x:Name="BrowserPreview" Grid.Column="4" IsVisible="{Binding Layout.EffectivePreviewVisible}" />
+              <controls:DeferredContent x:Name="BrowserPreviewHost" Grid.Column="4" IsVisible="{Binding Layout.EffectivePreviewVisible}">
+                <DataTemplate><preview:BrowserPreviewPane /></DataTemplate>
+              </controls:DeferredContent>
 
               <Border Grid.Column="5" Classes="resize-handle vertical" Tag="Review" IsVisible="{Binding Layout.EffectiveReviewVisible}" />
 
               <Grid Grid.Column="6" IsVisible="{Binding Layout.EffectiveReviewVisible}">
-                <review:AgentSidebar x:Name="ReviewSidebar" IsVisible="{Binding Layout.EffectiveReviewInspectorVisible}" />
-                <review:ChildSessionsPanel IsVisible="{Binding Layout.EffectiveChildSessionsVisible}" />
+                <controls:DeferredContent x:Name="ReviewSidebarHost" IsVisible="{Binding Layout.EffectiveReviewInspectorVisible}">
+                  <DataTemplate><review:AgentSidebar /></DataTemplate>
+                </controls:DeferredContent>
+                <controls:DeferredContent IsVisible="{Binding Layout.EffectiveChildSessionsVisible}">
+                  <DataTemplate><review:ChildSessionsPanel /></DataTemplate>
+                </controls:DeferredContent>
               </Grid>
             </Grid>
 
@@ -266,21 +281,41 @@
             <Border Grid.Row="1" Classes="resize-handle horizontal" Tag="BottomDrawer" IsVisible="{Binding Layout.EffectiveTurnDiffVisible}" />
 
             <Grid Grid.Row="2">
-              <Border Classes="card" Height="{Binding Layout.EffectiveBottomDrawerHeight}" ClipToBounds="True" IsVisible="{Binding Layout.EffectiveGitVisible}">
-                <review:GitViewer x:Name="GitViewer" VerticalAlignment="Stretch" />
-              </Border>
-              <Border Classes="card" Height="{Binding Layout.EffectiveBottomDrawerHeight}" ClipToBounds="True" IsVisible="{Binding Layout.EffectiveProviderTraceVisible}">
-                <review:ProviderTraceViewer x:Name="ProviderTraceViewer" VerticalAlignment="Stretch" />
-              </Border>
-              <Border Classes="card" Height="{Binding Layout.EffectiveBottomDrawerHeight}" ClipToBounds="True" IsVisible="{Binding Layout.EffectiveToolActivityVisible}">
-                <review:ToolActivityViewer x:Name="ToolActivityViewer" VerticalAlignment="Stretch" />
-              </Border>
-              <Border Classes="card" Height="{Binding Layout.EffectiveBottomDrawerHeight}" ClipToBounds="True" IsVisible="{Binding Layout.EffectiveTerminalVisible}">
-                <terminal:TerminalPanel x:Name="TerminalPanel" VerticalAlignment="Stretch" />
-              </Border>
-              <Border Classes="card" Height="{Binding Layout.EffectiveBottomDrawerHeight}" ClipToBounds="True" IsVisible="{Binding Layout.EffectiveTurnDiffVisible}">
-                <review:TurnDiffViewer VerticalAlignment="Stretch" />
-              </Border>
+              <controls:DeferredContent Height="{Binding Layout.EffectiveBottomDrawerHeight}" IsVisible="{Binding Layout.EffectiveGitVisible}">
+                <DataTemplate>
+                  <Border Classes="card" ClipToBounds="True" >
+                    <review:GitViewer x:Name="GitViewer" VerticalAlignment="Stretch" />
+                  </Border>                  
+                </DataTemplate>
+              </controls:DeferredContent>
+              <controls:DeferredContent Height="{Binding Layout.EffectiveBottomDrawerHeight}" IsVisible="{Binding Layout.EffectiveProviderTraceVisible}">
+                <DataTemplate>
+                  <Border Classes="card"  ClipToBounds="True" >
+                    <review:ProviderTraceViewer x:Name="ProviderTraceViewer" VerticalAlignment="Stretch" />
+                  </Border>
+                </DataTemplate>
+              </controls:DeferredContent>
+              <controls:DeferredContent Height="{Binding Layout.EffectiveBottomDrawerHeight}" IsVisible="{Binding Layout.EffectiveToolActivityVisible}">
+                <DataTemplate>
+                  <Border Classes="card"  ClipToBounds="True" >
+                    <review:ToolActivityViewer x:Name="ToolActivityViewer" VerticalAlignment="Stretch" />
+                  </Border>                  
+                </DataTemplate>
+              </controls:DeferredContent>
+              <controls:DeferredContent Height="{Binding Layout.EffectiveBottomDrawerHeight}" IsVisible="{Binding Layout.EffectiveTerminalVisible}">
+                <DataTemplate>
+                  <Border Classes="card"  ClipToBounds="True" >
+                    <terminal:TerminalPanel x:Name="TerminalPanel" VerticalAlignment="Stretch" />
+                  </Border>                  
+                </DataTemplate>
+              </controls:DeferredContent>
+              <controls:DeferredContent Height="{Binding Layout.EffectiveBottomDrawerHeight}" IsVisible="{Binding Layout.EffectiveTurnDiffVisible}">
+                <DataTemplate>
+                  <Border Classes="card"  ClipToBounds="True" >
+                    <review:TurnDiffViewer VerticalAlignment="Stretch" />
+                  </Border>                  
+                </DataTemplate>
+              </controls:DeferredContent>
             </Grid>
           </Grid>
 

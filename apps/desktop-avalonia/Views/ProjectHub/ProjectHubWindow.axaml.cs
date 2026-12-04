@@ -24,6 +24,7 @@ public sealed partial class ProjectHubWindow : Window
         NativeMenu.SetMenu(this, _desktopMenus.Menu);
         AddHandler(KeyDownEvent, WindowKeyDown, RoutingStrategies.Tunnel);
         Opened += OnOpened;
+        Closed += (_, _) => _desktopMenus.Detach();
     }
 
     private ProjectHubViewModel ViewModel => (ProjectHubViewModel)DataContext!;

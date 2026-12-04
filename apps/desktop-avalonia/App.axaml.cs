@@ -17,8 +17,9 @@ public sealed partial class App : Application
 {
     internal void ShowBrowserSettings()
     {
-        if (_dialogs is null || _hubWindow is null) return;
-        var owner = (ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Windows.FirstOrDefault(window => window.IsActive) ?? _hubWindow;
+        if (_dialogs is null || _hub is null) return;
+        var owner = (ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Windows.FirstOrDefault(window => window.IsActive) 
+                    ?? _windows?.FirstVisibleWindow() ?? _hub.Ensure();
         _dialogs.ShowSettings(owner, page: SettingsPage.Browser);
     }
 
@@ -53,7 +54,7 @@ public sealed partial class App : Application
     private ProjectHubViewModel? _hubViewModel;
     private AppSettingsViewModel? _appSettings;
     private UiStateStore? _uiStateStore;
-    private ProjectHubWindow? _hubWindow;
+    private ProjectHubHost? _hub;
     private ProjectWindowManager? _windows;
     private DesktopDockMenuController? _dockMenuController;
     private WindowsTaskbarJumpList? _windowsJumpList;
@@ -85,8 +86,9 @@ public sealed partial class App : Application
             _appSettings = new AppSettingsViewModel();
             _viewModel = new DesktopViewModel(_uiStateStore, _appSettings);
             _hubViewModel = new ProjectHubViewModel(_viewModel);
-            _hubWindow = new ProjectHubWindow { DataContext = _hubViewModel };
-            _windows = new ProjectWindowManager(_hubWindow, () => desktop.Windows, _uiStateStore, _appSettings);
+            var hubViewModel = _hubViewModel;
+            _hub = new ProjectHubHost(() => new ProjectHubWindow{ DataContext = hubViewModel, RequestedThemeVariant = RequestedThemeVariant });
+            _windows = new ProjectWindowManager(_hub, () => desktop.Windows, _uiStateStore, _appSettings);
             _appSettings.BrowserUseEnabledChanged += OnBrowserUseEnabledChanged;
             UpdateRuntime.Service.IsBusyAsync = async () =>
             {
@@ -109,10 +111,10 @@ public sealed partial class App : Application
                 async () =>
                 {
                     ShowProjectHub();
-                    await _hubWindow.OpenProjectPickerAsync();
+                    await ((ProjectHubWindow)_hub.Ensure()).OpenProjectPickerAsync();
                 },
                 ShowProjectHub,
-                () => _hubWindow.IsEnabled && desktop.Windows.All(window => window.IsEnabled));
+                () => _hub.Current?.IsEnabled != false && desktop.Windows.All(window => window.IsEnabled));
             if (OperatingSystem.IsMacOS()) NativeDock.SetMenu(this, _dockMenuController.Menu);
             if (OperatingSystem.IsWindows() && WindowsTaskbarJumpList.IsEnabled)
             {
@@ -134,7 +136,7 @@ public sealed partial class App : Application
                 foreach (var request in instance.DrainPending()) OnActivationReceived(request);
             }
             desktop.ShutdownMode = ShutdownMode.OnLastWindowClose;
-            _hubWindow.Show();
+            _hub.Ensure().Show();
             _attentionCoordinator = new SessionAttentionCoordinator(
                 IsApplicationForeground,
                 ActivateAsync,
@@ -165,7 +167,7 @@ public sealed partial class App : Application
     {
         var variant = mode == "light" ? ThemeVariant.Light : ThemeVariant.Dark;
         RequestedThemeVariant = variant;
-        if (_hubWindow is not null) _hubWindow.RequestedThemeVariant = variant;
+        if (_hub?.Current is { } hub) hub.RequestedThemeVariant = variant;
         _dialogs?.ApplyTheme(variant);
         _windows?.ApplyTheme(variant);
     }
@@ -185,10 +187,9 @@ public sealed partial class App : Application
             await OpenProjectWindowAsync(project);
             _ = _windowsJumpList?.RefreshAsync();
         }
-        else if (_hubWindow is not null)
+        else
         {
-            _hubWindow.Show();
-            _hubWindow.Activate();
+            _hub?.Show();
         }
     }
 
@@ -216,13 +217,7 @@ public sealed partial class App : Application
 
     internal void ShowSettings(Window owner, Control? source = null, SettingsPage? page = null) => _dialogs?.ShowSettings(owner, source, page);
 
-    internal void ShowProjectHub()
-    {
-        if (_hubWindow is null) return;
-        _hubWindow.Show();
-        if (_hubWindow.WindowState == WindowState.Minimized) _hubWindow.WindowState = WindowState.Normal;
-        _hubWindow.Activate();
-    }
+    internal void ShowProjectHub() => _hub?.Show();
 
     internal void ShowAbout(Window owner) => _dialogs?.ShowAbout(owner);
 
@@ -347,7 +342,7 @@ public sealed partial class App : Application
 
     private void ActivateFallbackWindow()
     {
-        var window = _windows?.FirstVisibleWindow() ?? _hubWindow;
+        var window = _windows?.FirstVisibleWindow() ?? _hub?.Ensure();
         if (window is null) return;
         window.Show();
         if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
@@ -391,7 +386,7 @@ public sealed partial class App : Application
 
     private void SetOtherWindowsEnabled(Window owner, bool enabled)
     {
-        if (_hubWindow is not null && _hubWindow != owner) _hubWindow.IsEnabled = enabled;
+        if (_hub?.Current is { } hub && hub != owner) hub.IsEnabled = enabled;
         _windows?.SetEnabledExcept(owner, enabled);
     }
 }

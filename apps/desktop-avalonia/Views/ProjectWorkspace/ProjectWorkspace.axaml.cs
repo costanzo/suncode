@@ -13,6 +13,7 @@ using SvgControl = Avalonia.Svg.Skia.Svg;
 using SunCode.Desktop.Infrastructure;
 using SunCode.Desktop.Models;
 using SunCode.Desktop.ViewModels;
+using SunCode.Desktop.Views.ProjectWorkspace.Preview;
 using SunCode.Desktop.Views.ProjectWorkspace.Review;
 using System.Runtime.InteropServices;
 
@@ -106,7 +107,8 @@ public sealed partial class ProjectWorkspace : UserControl
     internal void ScrollConversationToEndForSessionEntry() =>
         ChatArea.ScrollConversationToEndForSessionEntry();
 
-    internal bool HasMenuBlockingOverlay => ExpandedComposerModal.IsOpen || LongUserMessageModal.IsOpen || ReviewSidebar.HasExpandedQuestion;
+    internal bool HasMenuBlockingOverlay => ExpandedComposerModal.IsOpen || LongUserMessageModal.IsOpen || 
+                                            (ReviewSidebarHost.Child as AgentSidebar)?.HasExpandedQuestion == true;
 
     internal bool IsWindowsMenuExpanded => WindowsMenuBar.IsVisible;
 
@@ -305,10 +307,10 @@ public sealed partial class ProjectWorkspace : UserControl
     internal void ClosePreview()
     {
         Layout.PreviewVisible = false;
-        BrowserPreview.CloseBrowser();
+        BrowserPreview?.CloseBrowser();
     }
 
-    internal void CloseBrowserUsePage() => BrowserPreview.CloseBrowserUsePage();
+    internal void CloseBrowserUsePage() => BrowserPreview?.CloseBrowserUsePage();
 
     internal void EnsureBrowserUsePage(TaskCompletionSource<bool> initialized)
     {
@@ -317,8 +319,11 @@ public sealed partial class ProjectWorkspace : UserControl
             initialized.TrySetResult(false);
             return;
         }
-        BrowserPreview.EnsureBrowserUsePage(initialized);
+        // Browser Use can attach a page before the preview panel was ever shown.
+        ((BrowserPreviewPane)BrowserPreviewHost.Realize()!).EnsureBrowserUsePage(initialized);
     }
+    
+    private BrowserPreviewPane? BrowserPreview => BrowserPreviewHost.Child as BrowserPreviewPane;
 
     private async void ToggleChildSessions(object? sender, RoutedEventArgs e) => await ToggleChildSessionsPanelAsync();
 
