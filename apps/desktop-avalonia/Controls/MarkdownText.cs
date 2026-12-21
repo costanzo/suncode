@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Styling;
 using LiveMarkdown.Avalonia;
@@ -17,7 +18,6 @@ public sealed class MarkdownText : ContentControl
 
     private readonly ObservableStringBuilder _markdownBuilder = new();
     private readonly MarkdownRenderer _renderer = new();
-    private readonly Dictionary<CodeBlock, int> _copySuccessVersions = [];
     private string _renderedMarkdown = string.Empty;
 
     public string? Markdown
@@ -113,27 +113,46 @@ public sealed class MarkdownText : ContentControl
             // Ignore errors when opening links, as we don't want to crash the app for this
         }
     }
-    
 
     private async void HandleCopyingToClipboard(object? sender, RoutedEventArgs e)
     {
-        if (e.Source is not CodeBlock codeBlock)
-            return;
+        if (e.Source is not CodeBlock block) return;
+        e.Handled = true;
+        await MarkdownCopy.CopyAsync(block, block.Code ?? block.Inlines.Text);
+    }
+}
 
-        if (string.IsNullOrEmpty(codeBlock.Inlines.Text) || TopLevel.GetTopLevel(codeBlock)?.Clipboard is null)
-            return;
+internal static class MarkdownCopy
+{
+    // Each button owns its feedback until the timeout or a newer copy attempt.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Control, object> Attempts = new();
 
-        var version = _copySuccessVersions.TryGetValue(codeBlock, out var previousVersion)
-            ? previousVersion + 1
-            : 1;
-        _copySuccessVersions[codeBlock] = version;
-        if (!codeBlock.Classes.Contains("copy-success"))
-            codeBlock.Classes.Add("copy-success");
-
-        await Task.Delay(TimeSpan.FromSeconds(3));
-        if (_copySuccessVersions.TryGetValue(codeBlock, out var currentVersion) && currentVersion == version)
+    internal static async Task CopyAsync(Control target, string? text, Action<bool?>? announce = null)
+    {
+        var attempt = new object();
+        Attempts.AddOrUpdate(target, attempt);
+        var copied = false;
+        try
         {
-            codeBlock.Classes.Remove("copy-success");
+            if (!string.IsNullOrEmpty(text) && TopLevel.GetTopLevel(target)?.Clipboard is { } clipboard)
+            {
+                await clipboard.SetTextAsync(text);
+                copied = true;
+            }
         }
+        catch (Exception)
+        {
+            // A denied write must not display success or log the copied source.
+        }
+        if (!Attempts.TryGetValue(target, out var current) || current != attempt) return;
+        target.Classes.Set("copy-success", copied);
+        target.Classes.Set("copy-failed", !copied);
+        announce?.Invoke(copied);
+        await Task.Delay(1600);
+        if (!Attempts.TryGetValue(target, out current) || current != attempt) return;
+        Attempts.Remove(target);
+        target.Classes.Remove("copy-success");
+        target.Classes.Remove("copy-failed");
+        announce?.Invoke(null);
     }
 }

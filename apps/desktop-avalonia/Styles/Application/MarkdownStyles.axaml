@@ -5,84 +5,57 @@
         xmlns:diagram="clr-namespace:LiveMarkdown.Avalonia;assembly=LiveMarkdown.Avalonia.Mermaid">
   <StyleInclude Source="avares://LiveMarkdown.Avalonia/Styles.axaml" />
   <Style Selector="md|MarkdownRenderer">
-    <Setter Property="MaxWidth" Value="Infinity" />
-    <!-- Headings -->
-    <Style Selector="^ Border.Heading1Block">
-      <Style Selector="^ md|MarkdownTextBlock">
-        <Setter Property="Margin" Value="0,7,0,14" />
-        <Setter Property="FontSize" Value="26" />
-        <Setter Property="LineHeight" Value="31" />
-        <Setter Property="FontWeight" Value="Bold" />
-        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-      </Style>
+    <Setter Property="MaxWidth" Value="720" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <!-- The document stack already provides a 4 DIP gap between blocks. -->
+    <Style Selector="^ Border.Heading1Block md|MarkdownTextBlock">
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="FontSize" Value="24" />
+      <Setter Property="LineHeight" Value="31" />
+      <Setter Property="Margin" Value="0,16,0,0" />
     </Style>
-    <Style Selector="^ Border.Heading2Block">
-      <Style Selector="^ md|MarkdownTextBlock">
-        <Setter Property="Margin" Value="0,10,0,10" />
-        <Setter Property="FontSize" Value="19" />
-        <Setter Property="LineHeight" Value="26" />
-        <Setter Property="FontWeight" Value="Bold" />
-        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-      </Style>
-      <Style Selector="^ md|CodeInline">
-        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
-        <Setter Property="Background" Value="{DynamicResource FieldBrush}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
-        <Setter Property="FontSize" Value="16" />
-        <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="BaselineAlignment" Value="Center" />
-        <Setter Property="FontFamily" Value="{DynamicResource MonoFontFamily}" />
-        <Setter Property="CornerRadius" Value="4" />
-        <Setter Property="Padding" Value="3,0,2,-2" />
-        <Setter Property="Margin" Value="3,1,2,-2" />
-      </Style>
+    <Style Selector="^ Border.Heading2Block md|MarkdownTextBlock">
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="FontSize" Value="19" />
+      <Setter Property="LineHeight" Value="26" />
+      <Setter Property="Margin" Value="0,16,0,0" />
     </Style>
-    <Style Selector="^ Border.Heading3Block">
-      <Style Selector="^ md|MarkdownTextBlock">
-        <Setter Property="Margin" Value="0,8,0,8" />
-        <Setter Property="FontSize" Value="15" />
-        <Setter Property="LineHeight" Value="20" />
-        <Setter Property="FontWeight" Value="Bold" />
-        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-      </Style>
-      <Style Selector="^ md|CodeInline">
-        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
-        <Setter Property="Background" Value="{DynamicResource FieldBrush}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
-        <Setter Property="FontSize" Value="13" />
-        <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="FontFamily" Value="{DynamicResource MonoFontFamily}" />
-        <Setter Property="CornerRadius" Value="4" />
-        <Setter Property="Padding" Value="2,0,2,1" />
-        <Setter Property="Margin" Value="2,1,2,1" />
-      </Style>
+    <Style Selector="^ Border.Heading3Block md|MarkdownTextBlock">
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="FontSize" Value="16" />
+      <Setter Property="LineHeight" Value="22" />
+      <Setter Property="Margin" Value="0,12,0,0" />
     </Style>
-    <Style Selector="^ Border.Heading4Block">
-      <Style Selector="^ md|MarkdownTextBlock">
-        <Setter Property="Margin" Value="0,7,0,7" />
-        <Setter Property="FontSize" Value="14" />
-        <Setter Property="LineHeight" Value="19" />
-        <Setter Property="FontWeight" Value="Bold" />
-        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-      </Style>
+    <Style Selector="^ Border.Heading4Block md|MarkdownTextBlock">
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="FontSize" Value="14" />
+      <Setter Property="LineHeight" Value="20" />
+      <Setter Property="Margin" Value="0,8,0,0" />
     </Style>
-    <Style Selector="^ Border.Heading5Block">
-      <Style Selector="^ md|MarkdownTextBlock">
-        <Setter Property="Margin" Value="0,6,0,6" />
-        <Setter Property="FontSize" Value="13" />
-        <Setter Property="LineHeight" Value="18" />
-        <Setter Property="FontWeight" Value="Bold" />
-        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-      </Style>
+    <Style Selector="^ Border.Heading5Block md|MarkdownTextBlock">
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="LineHeight" Value="18" />
+      <Setter Property="Margin" Value="0,8,0,0" />
     </Style>
-    <Style Selector="^ Border.Heading6Block">
-      <Style Selector="^ md|MarkdownTextBlock">
-        <Setter Property="Margin" Value="0,6,0,6" />
-        <Setter Property="FontSize" Value="12" />
-        <Setter Property="LineHeight" Value="16" />
-        <Setter Property="FontWeight" Value="Bold" />
-        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-      </Style>
+    <Style Selector="^ Border.Heading6Block md|MarkdownTextBlock">
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="LineHeight" Value="17" />
+      <Setter Property="Margin" Value="0,8,0,0" />
+      <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+    </Style>
+    <Style Selector="^ StackPanel.MarkdownDocument > Border:nth-child(1) > md|MarkdownTextBlock">
+      <Setter Property="Margin" Value="0" />
+    </Style>
+    <Style Selector="^ Border.Heading1Block md|CodeInline">
+      <Setter Property="FontSize" Value="21" />
+    </Style>
+    <Style Selector="^ Border.Heading2Block md|CodeInline">
+      <Setter Property="FontSize" Value="16.5" />
+    </Style>
+    <Style Selector="^ Border.Heading3Block md|CodeInline">
+      <Setter Property="FontSize" Value="14" />
     </Style>
     <!-- Table -->
     <Style Selector="^ Border.Table">
@@ -101,54 +74,26 @@
     <Style Selector="^ Border.TableCell">
       <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
       <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
-      <Setter Property="BorderThickness" Value="0,0,1,1" />
-      <Setter Property="Padding" Value="11,9" />
+      <Setter Property="BorderThickness" Value="0,0,0,1" />
+      <Setter Property="Padding" Value="12,7" />
       <Style Selector="^ md|MarkdownTextBlock">
         <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-        <Setter Property="FontSize" Value="12" />
-        <Setter Property="LineHeight" Value="19" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="LineHeight" Value="21" />
         <Setter Property="Margin" Value="0" />
       </Style>
-      <Style Selector="^ md|CodeInline">
-        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
-        <Setter Property="Background" Value="{DynamicResource FieldBrush}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
-        <Setter Property="FontSize" Value="11" />
-        <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="FontFamily" Value="{DynamicResource MonoFontFamily}" />
-        <Setter Property="FontWeight" Value="Regular" />
-        <Setter Property="CornerRadius" Value="4" />
-        <Setter Property="Padding" Value="4,0,4,0" />
-        <Setter Property="Margin" Value="2,2,2,1" />
-      </Style>
-    </Style>
-    <Style Selector="^ Border.TableCell.LastColumn">
-      <Setter Property="BorderThickness" Value="0,0,0,1" />
     </Style>
     <Style Selector="^ Border.TableCell.LastRow">
-      <Setter Property="BorderThickness" Value="0,0,1,0" />
-    </Style>
-    <Style Selector="^ Border.TableCell.LastRow.LastColumn">
       <Setter Property="BorderThickness" Value="0" />
     </Style>
     <Style Selector="^ Border.TableCell.Header">
       <Setter Property="Background" Value="{DynamicResource FieldBrush}" />
-      <Setter Property="BorderThickness" Value="0,0,1,1" />
       <Style Selector="^ md|MarkdownTextBlock">
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-        <Setter Property="FontSize" Value="11" />
-        <Setter Property="LineHeight" Value="17" />
-        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="LineHeight" Value="19" />
+        <Setter Property="FontWeight" Value="SemiBold" />
       </Style>
-    </Style>
-    <Style Selector="^ Border.TableCell.Header.LastColumn">
-      <Setter Property="BorderThickness" Value="0,0,0,1" />
-    </Style>
-    <Style Selector="^ Border.TableCell.Header.LastRow">
-      <Setter Property="BorderThickness" Value="0,0,1,0" />
-    </Style>
-    <Style Selector="^ Border.TableCell.Header.LastRow.LastColumn">
-      <Setter Property="BorderThickness" Value="0" />
     </Style>
     <Style Selector="^ md|MarkdownTableGrid">
       <Setter Property="ColumnSpacing" Value="0" />
@@ -158,23 +103,24 @@
     </Style>
     <!-- Task list -->
     <Style Selector="^ CheckBox.TaskList">
+      <Setter Property="Focusable" Value="False" />
+      <Setter Property="IsTabStop" Value="False" />
       <Setter Property="MinHeight" Value="0"/>
       <Setter Property="IsHitTestVisible" Value="False"/>
       <Setter Property="Template">
         <ControlTemplate TargetType="CheckBox">
           <Viewbox
             Width="15"
-            Height="19"
-            Margin="0,0,5,0">
+            Height="15"
+            Margin="0,0,6,0">
             <Border
               x:Name="Border"
               Width="15"
               Height="15"
               HorizontalAlignment="Left"
               VerticalAlignment="Bottom"
-              BorderBrush="{DynamicResource SystemAccentColorDark1}"
+              BorderBrush="{DynamicResource TextMutedBrush}"
               BorderThickness="1"
-              Margin="0,4,0,0"
               CornerRadius="2">
               <Path
                 x:Name="CheckMark" Width="8"
@@ -201,11 +147,11 @@
     </Style>
   </Style>
   <Style Selector="md|MarkdownTextBlock">
-    <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
     <Setter Property="FontFamily" Value="{DynamicResource SansFontFamily}" />
     <Setter Property="FontSize" Value="14" />
-    <Setter Property="LineHeight" Value="23.1" />
-    <Setter Property="Margin" Value="0,7,0,7" />
+    <Setter Property="LineHeight" Value="22.4" />
+    <Setter Property="Margin" Value="0,4" />
     <Setter Property="SelectionBrush" Value="{DynamicResource TextSelectionBrush}" />
   </Style>
   
@@ -215,8 +161,8 @@
     <Setter Property="Background" Value="{DynamicResource FieldBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
     <Setter Property="FontFamily" Value="{DynamicResource MonoFontFamily}" />
-    <Setter Property="FontSize" Value="12" />
-    <Setter Property="Margin" Value="0,16" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="Margin" Value="0,6" />
     <Setter Property="IsCodeWrapped" Value="False" />
     <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Auto" />
     <Setter Property="Template">
@@ -227,19 +173,20 @@
             BorderBrush="{DynamicResource BorderBrush}"
             BorderThickness="1"
             CornerRadius="6"
-            Padding="12,6">
+            Padding="12,8">
             <Grid>
               <ScrollViewer
                 x:Name="PART_ScrollViewer"
                 HorizontalScrollBarVisibility="{TemplateBinding HorizontalScrollBarVisibility}"
                 VerticalScrollBarVisibility="Auto"
-                Margin="0,0,44,0">
+                Margin="0,0,36,0">
                 <md:MarkdownTextBlock
                   x:Name="PART_CodeTextBlock"
                   FontFamily="{TemplateBinding FontFamily}"
                   FontSize="{TemplateBinding FontSize}"
                   Foreground="{TemplateBinding Foreground}"
-                  LineHeight="19.8"
+                  Margin="0,4"
+                  LineHeight="20"
                   TextWrapping="{TemplateBinding TextWrapping}" />
               </ScrollViewer>
               <Button
@@ -248,7 +195,7 @@
                 Height="30"
                 MinHeight="30"
                 Padding="0"
-                Margin="0,0,-6,0"
+                Margin="0,0,-4,0"
                 CornerRadius="6"
                 Background="{DynamicResource SurfaceRaisedBrush}"
                 BorderBrush="{DynamicResource BorderBrush}"
@@ -257,8 +204,7 @@
                 HorizontalAlignment="Right"
                 VerticalAlignment="Top"
                 Focusable="True"
-                ToolTip.Tip="Copy code"
-                AutomationProperties.Name="Copy code">
+                AutomationProperties.LiveSetting="Polite">
                 <Grid>
                   <Viewbox x:Name="CopyGlyph" Width="14" Height="14">
                   <Path Width="24" Height="24" Stroke="{DynamicResource ForegroundColor}" StrokeThickness="2">
@@ -270,6 +216,9 @@
                     </Path.Data>
                   </Path>
                   </Viewbox>
+                  <Path x:Name="FailureGlyph" Width="14" Height="14" IsVisible="False"
+                        Stroke="{DynamicResource DangerBrush}" StrokeThickness="1.6" StrokeLineCap="Round"
+                        Data="M7,1 L13,12 L1,12 Z M7,5 L7,7 M7,9.5 L7,9.6" />
                   <Viewbox x:Name="CheckGlyph" Width="14" Height="14" IsVisible="False">
                     <Path Width="24" Height="24" Stroke="{DynamicResource CopySuccessBrush}" StrokeThickness="2.2" StrokeLineCap="Round" StrokeJoin="Round" Data="M4,12 L9,17 L20,6" />
                   </Viewbox>
@@ -285,11 +234,22 @@
     </Setter>
   </Style>
 
-  <Style Selector="md|CodeBlock.copy-success /template/ Button#PART_CopyButton">
-    <Setter Property="ToolTip.Tip" Value="Copied" />
-    <Setter Property="AutomationProperties.Name" Value="Code copied" />
+  <Style Selector="md|CodeBlock /template/ Button#PART_CopyButton">
+    <Setter Property="ToolTip.Tip" Value="{DynamicResource LocCopyCode}" />
+    <Setter Property="AutomationProperties.Name" Value="{DynamicResource LocCopyCode}" />
   </Style>
-  <Style Selector="md|CodeBlock.copy-success /template/ Viewbox#CopyGlyph">
+  <Style Selector="md|CodeBlock.copy-success /template/ Button#PART_CopyButton">
+    <Setter Property="ToolTip.Tip" Value="{DynamicResource LocCopiedToClipboard}" />
+    <Setter Property="AutomationProperties.Name" Value="{DynamicResource LocCopiedToClipboard}" />
+  </Style>
+  <Style Selector="md|CodeBlock.copy-failed /template/ Button#PART_CopyButton">
+    <Setter Property="ToolTip.Tip" Value="{DynamicResource LocMarkdownCopyFailed}" />
+    <Setter Property="AutomationProperties.Name" Value="{DynamicResource LocMarkdownCopyFailed}" />
+  </Style>
+  <Style Selector="md|CodeBlock.copy-failed /template/ Path#FailureGlyph">
+    <Setter Property="IsVisible" Value="True" />
+  </Style>
+  <Style Selector="md|CodeBlock.copy-success /template/ Viewbox#CopyGlyph, md|CodeBlock.copy-failed /template/ Viewbox#CopyGlyph">
     <Setter Property="IsVisible" Value="False" />
   </Style>
   <Style Selector="md|CodeBlock.copy-success /template/ Viewbox#CheckGlyph">
@@ -297,21 +257,25 @@
   </Style>
 
   <Style Selector="md|CodeInline">
-    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
-    <Setter Property="Background" Value="{DynamicResource FieldBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceActiveBrush}" />
     <Setter Property="FontSize" Value="12" />
-    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderThickness" Value="0" />
     <Setter Property="FontFamily" Value="{DynamicResource MonoFontFamily}" />
     <Setter Property="FontWeight" Value="Regular" />
+    <Setter Property="BaselineAlignment" Value="Center" />
     <Setter Property="CornerRadius" Value="4" />
-    <Setter Property="Padding" Value="5,0,5,2" />
-    <Setter Property="Margin" Value="2,3,2,2" />
+    <Setter Property="Padding" Value="4,1" />
+    <Setter Property="Margin" Value="1,0" />
   </Style>
   <Style Selector="md|MarkdownRenderer.secondary md|MarkdownTextBlock">
     <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
     <Setter Property="FontSize" Value="12" />
     <Setter Property="LineHeight" Value="18" />
+  </Style>
+  <Style Selector="md|MarkdownRenderer.secondary CheckBox.TaskList /template/ Viewbox">
+    <Setter Property="Width" Value="13" />
+    <Setter Property="Height" Value="13" />
   </Style>
   <Style Selector="md|MarkdownRenderer.secondary md|CodeInline">
     <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
@@ -334,6 +298,9 @@
     <Style Selector="^ md|MarkdownTextBlock">
       <Setter Property="Margin" Value="0" />
     </Style>
+  </Style>
+  <Style Selector="md|MarkdownListGrid.tasks-only">
+    <Setter Property="ColumnSpacing" Value="0" />
   </Style>
   <Style Selector="TextBlock.ListBlockNumber">
     <Setter Property="FontFamily" Value="{DynamicResource SansFontFamily}"/>
@@ -377,18 +344,21 @@
   <Style Selector="md|MarkdownRenderer.secondary TextBlock.ListBlockBullet">
     <Setter Property="Margin" Value="0"/>    
   </Style>
-  <Style Selector="md|MarkdownTableGrid">
-    <Setter Property="ColumnSpacing" Value="0" />
-    <Setter Property="RowSpacing" Value="0" />
-    <Setter Property="Margin" Value="0" />
-  </Style>
   <Style Selector="Border.QuoteBlock">
-    <Setter Property="Background" Value="{DynamicResource AccentSurfaceBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource BorderStrongBrush}" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceRaisedBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="6" />
-    <Setter Property="Padding" Value="12,8" />
-    <Setter Property="Margin" Value="0,8" />
+    <Setter Property="Padding" Value="12,6" />
+    <Setter Property="Margin" Value="0,6" />
+    <Style Selector="^ md|MarkdownTextBlock.ParagraphBlock">
+      <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+    </Style>
+  </Style>
+  <Style Selector="Border.QuoteBlock Border.QuoteBlock">
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="12,0,0,0" />
+    <Setter Property="Margin" Value="0,4,0,0" />
   </Style>
   <Style Selector="ratex|FormulaControl.MathBlock">
     <Setter Property="HorizontalAlignment" Value="Center" />

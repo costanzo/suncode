@@ -5,6 +5,35 @@ import { WorkspaceGuideState } from "../WorkspaceGuide.jsx";
 import { longQueuedMessageText } from "../data/conversation.js";
 import { ConversationPanel, sampleConversationAttachments } from "../panels/conversation/index.js";
 
+// The rendered reply and its clipboard source describe the same turn as the Changes action.
+const heading = "Workspace routes";
+const summary = "I removed the shared drawer and gave each panel its own route.";
+const routes = [
+  ["source-control", "shows changed files and their diffs."],
+  ["provider-trace", "shows model requests and responses."],
+];
+const completedExample = {
+  prompt: "Split source control and provider trace into separate pages.",
+  response: [
+    `## ${heading}`,
+    summary,
+    routes.map(([route, detail]) => `- \`${route}\` ${detail}`).join("\n"),
+  ].join("\n\n"),
+  responseContent: (
+    <>
+      <h2>{heading}</h2>
+      <p>{summary}</p>
+      <ul>
+        {routes.map(([route, detail]) => (
+          <li key={route}>
+            <code>{route}</code> {detail}
+          </li>
+        ))}
+      </ul>
+    </>
+  ),
+};
+
 const conversationGuides = {
   noSession: {
     tabs: {
@@ -81,6 +110,7 @@ const conversationGuides = {
     tabs: {
       actions: [
         "Read user and assistant messages in chronological order.",
+        "Copy the response to keep the Markdown heading, list and inline code.",
         "Use the latest duration label to distinguish an active turn from a completed turn.",
         "Select Changes to inspect the files recorded for that turn.",
       ],
@@ -325,7 +355,7 @@ export function WorkspaceConversationPage() {
       title: "Waiting for input",
       description: "A completed turn is waiting for the next instruction.",
       side: "right",
-      content: <ConversationSpecimen state="content-waiting" />,
+      content: <ConversationSpecimen state="content-waiting" example={completedExample} />,
     },
     {
       id: "intermediateAssistant",

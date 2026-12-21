@@ -13,7 +13,8 @@
 .markdown .markdown-secondary,
 .markdown-diagram-source summary {
   color: var(--text-muted);
-  font-size: var(--conversation-queue-size);
+  font-size: var(--markdown-detail-size);
+  line-height: 1.5;
 }
 
 .markdown .markdown-math-error {
@@ -54,7 +55,8 @@
   fill: var(--text);
   stroke: none;
   font-family: var(--font-ui);
-  font-size: var(--conversation-queue-size);
+  font-size: var(--markdown-detail-size);
+  line-height: 1.5;
 }
 
 .markdown-diagram-edge {
@@ -96,16 +98,6 @@
 }
 
 .markdown-sample {
-  --syntax-comment: #7f8994;
-  --syntax-keyword: #9eb9d0;
-  --syntax-function: #d6c18d;
-  --syntax-string: #a9c7a5;
-  --syntax-number: #c7a5c7;
-  --syntax-property: #9fc4c8;
-  --syntax-variable: #c7b4d8;
-  --syntax-type: #c4d3a3;
-  --syntax-annotation: #d9ac8c;
-  --syntax-punctuation: #a7afb9;
   padding: 24px;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -125,6 +117,7 @@
   border-color: var(--success);
 }
 
+.markdown-copy-button.is-failed,
 .markdown-document-copy.is-failed {
   color: var(--danger);
   border-color: var(--danger-border);
@@ -141,79 +134,56 @@
   border: 0;
 }
 
-[data-theme="light"] .markdown-sample {
-  --syntax-comment: #65717d;
-  --syntax-keyword: #315f86;
-  --syntax-function: #7b5b16;
-  --syntax-string: #35683c;
-  --syntax-number: #764b7d;
-  --syntax-property: #21636a;
-  --syntax-variable: #664b83;
-  --syntax-type: #4c681e;
-  --syntax-annotation: #8a4b25;
-  --syntax-punctuation: #44515e;
-}
-
+/* The conversation and the standalone specimen share this reading column. */
 .markdown {
-  max-width: 760px;
+  min-width: 0;
+  max-width: var(--markdown-measure);
   color: var(--text);
-  font-size: 14px;
-  line-height: 1.65;
+  font: var(--markdown-body-size) / var(--markdown-body-leading) var(--font-ui);
   overflow-wrap: anywhere;
 }
 
+.markdown :is(h1, h2, h3, h4, h5, h6) {
+  margin: var(--space-4) 0 var(--space-2);
+  color: var(--text);
+  font-weight: 700;
+  line-height: 1.4;
+  text-wrap: balance;
+}
+.markdown h1 {
+  margin-top: var(--space-6);
+  font-size: var(--markdown-heading-1);
+  line-height: 1.3;
+}
+.markdown h2 {
+  margin-top: var(--space-6);
+  font-size: var(--markdown-heading-2);
+  line-height: 1.35;
+}
+.markdown h3 {
+  margin-top: var(--space-5);
+  font-size: var(--markdown-heading-3);
+  line-height: 1.35;
+}
+.markdown h4 {
+  font-size: var(--markdown-body-size);
+}
+.markdown h5 {
+  font-size: var(--markdown-heading-5);
+}
+.markdown h6 {
+  color: var(--text-secondary);
+  font-size: var(--markdown-detail-size);
+}
+
+.markdown p {
+  margin: 0 0 var(--space-3);
+}
 .markdown > :first-child {
   margin-top: 0;
 }
 .markdown > :last-child {
   margin-bottom: 0;
-}
-
-.markdown h1,
-.markdown h2,
-.markdown h3,
-.markdown h4,
-.markdown h5,
-.markdown h6 {
-  color: var(--text);
-  font-weight: 700;
-  text-wrap: balance;
-}
-.markdown h1 {
-  margin: 36px 0 14px;
-  font-size: 26px;
-  line-height: 1.18;
-}
-.markdown h2 {
-  margin: 32px 0 10px;
-  font-size: 19px;
-  line-height: 1.28;
-}
-.markdown h3 {
-  margin: 26px 0 8px;
-  font-size: 15px;
-  line-height: 1.35;
-}
-.markdown h4 {
-  margin: 22px 0 7px;
-  font-size: 14px;
-  line-height: 1.4;
-}
-.markdown h5 {
-  margin: 20px 0 6px;
-  font-size: 13px;
-  line-height: 1.4;
-}
-.markdown h6 {
-  margin: 18px 0 6px;
-  color: var(--text-secondary);
-  font-size: 12px;
-  line-height: 1.4;
-}
-
-.markdown p {
-  margin: 0 0 14px;
-  color: var(--text-secondary);
 }
 .markdown strong {
   color: var(--text);
@@ -250,15 +220,14 @@
 
 .markdown ul,
 .markdown ol {
-  margin: 8px 0 16px;
-  padding-left: 24px;
-  color: var(--text-secondary);
+  margin: var(--space-2) 0 var(--space-3);
+  padding-left: var(--space-5);
 }
 .markdown ul ul,
 .markdown ul ol,
 .markdown ol ul,
 .markdown ol ol {
-  margin: 4px 0 6px;
+  margin: var(--space-1) 0 0;
 }
 .markdown li {
   margin: 4px 0;
@@ -287,16 +256,18 @@
 }
 
 .markdown blockquote {
-  margin: 18px 0;
-  padding: 11px 14px;
+  margin: var(--space-4) 0;
+  padding: 10px var(--space-3);
   color: var(--text-secondary);
-  background: var(--surface-accent);
-  border: 1px solid var(--border-strong);
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
 }
 .markdown blockquote blockquote {
-  margin: 10px 0;
-  background: color-mix(in srgb, var(--surface-accent) 72%, var(--surface));
+  margin: var(--space-2) 0 0;
+  padding: var(--space-2) 0 0 var(--space-3);
+  border: 0;
+  border-radius: 0;
 }
 .markdown blockquote p:last-child,
 .markdown blockquote ul:last-child,
@@ -306,28 +277,31 @@
 }
 
 .markdown code {
-  padding: 2px 5px;
-  color: var(--accent);
-  background: var(--surface-inset);
-  border: 1px solid var(--border);
+  padding: 2px var(--space-1);
+  color: var(--text);
+  background: var(--surface-active);
   border-radius: 4px;
-  font: 12px/1.45 var(--font-mono);
-  overflow-wrap: normal;
+  font: var(--markdown-detail-size) / 1.5 var(--font-mono);
+  box-decoration-break: clone;
+  overflow-wrap: anywhere;
+}
+.markdown :is(h1, h2, h3) code {
+  font-size: 0.875em;
 }
 .markdown-code-block {
   position: relative;
   max-width: 100%;
-  margin: 16px 0;
-}
-.markdown pre {
-  max-width: 100%;
-  margin: 0;
-  padding: 14px 48px 14px 16px;
-  overflow: auto;
+  margin: var(--space-4) 0;
+  padding: var(--space-3) 48px var(--space-3) var(--space-3);
   color: var(--text-secondary);
   background: var(--surface-inset);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
+}
+.markdown pre {
+  max-width: 100%;
+  margin: 0;
+  overflow-x: auto;
   tab-size: 2;
 }
 .markdown pre code {
@@ -338,8 +312,9 @@
   background: transparent;
   border: 0;
   border-radius: 0;
-  font-size: 12px;
-  line-height: 1.65;
+  font-size: var(--markdown-code-size);
+  line-height: 20px;
+  overflow-wrap: normal;
   white-space: pre;
 }
 .markdown-copy-button {
@@ -377,46 +352,46 @@
   border-color: var(--success);
 }
 .markdown .token-comment {
-  color: var(--syntax-comment);
+  color: var(--markdown-syntax-comment);
   font-style: italic;
 }
 .markdown .token-keyword {
-  color: var(--syntax-keyword);
+  color: var(--markdown-syntax-keyword);
 }
 .markdown .token-function,
 .markdown .token-selector {
-  color: var(--syntax-function);
+  color: var(--markdown-syntax-function);
 }
 .markdown .token-string,
 .markdown .token-attribute {
-  color: var(--syntax-string);
+  color: var(--markdown-syntax-string);
 }
 .markdown .token-number,
 .markdown .token-boolean {
-  color: var(--syntax-number);
+  color: var(--markdown-syntax-number);
 }
 .markdown .token-property,
 .markdown .token-tag {
-  color: var(--syntax-property);
+  color: var(--markdown-syntax-property);
 }
 .markdown .token-parameter,
 .markdown .token-variable,
 .markdown .token-lifetime,
 .markdown .token-placeholder {
-  color: var(--syntax-variable);
+  color: var(--markdown-syntax-variable);
 }
 .markdown .token-type {
-  color: var(--syntax-type);
+  color: var(--markdown-syntax-type);
 }
 .markdown .token-annotation {
-  color: var(--syntax-annotation);
+  color: var(--markdown-syntax-annotation);
 }
 .markdown .token-macro {
-  color: var(--syntax-function);
+  color: var(--markdown-syntax-function);
 }
 .markdown .token-operator,
 .markdown .token-punctuation {
-  color: var(--syntax-punctuation);
+  color: var(--markdown-syntax-punctuation);
 }
 .markdown hr {
   margin: 26px 0;
@@ -434,6 +409,7 @@
 }
 
 .markdown-table-wrap {
+  width: fit-content;
   max-width: 100%;
   margin: 16px 0;
   overflow-x: auto;
@@ -441,30 +417,25 @@
   border-radius: var(--radius-sm);
 }
 .markdown-table {
-  width: 100%;
-  min-width: 520px;
+  width: max-content;
   border-collapse: collapse;
   text-align: left;
 }
 .markdown-table th,
 .markdown-table td {
-  padding: 9px 11px;
-  border-right: 1px solid var(--border);
+  padding: 7px var(--space-3);
+  max-width: 320px;
   border-bottom: 1px solid var(--border);
-}
-.markdown-table th:last-child,
-.markdown-table td:last-child {
-  border-right: 0;
 }
 .markdown-table th {
   color: var(--text);
   background: var(--surface-inset);
-  font-size: 11px;
-  font-weight: 700;
+  font-size: var(--markdown-detail-size);
+  font-weight: 600;
 }
 .markdown-table td {
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--markdown-code-size);
 }
 .markdown-table tbody tr:last-child td {
   border-bottom: 0;
@@ -488,7 +459,7 @@
 .markdown mark {
   padding: 1px 3px;
   color: var(--text);
-  background: var(--warning-surface);
+  background: var(--surface-active);
 }
 .markdown sup a {
   font-size: 10px;
@@ -513,25 +484,6 @@
 
 @media (max-width: 620px) {
   .markdown-sample {
-    padding: 18px;
-  }
-  .markdown {
-    font-size: 13px;
-  }
-  .markdown h1 {
-    font-size: 23px;
-  }
-  .markdown h2 {
-    font-size: 18px;
-  }
-  .markdown-code-block {
-    margin-right: -6px;
-    margin-left: -6px;
-  }
-  .markdown pre {
-    padding: 12px 44px 12px 12px;
-  }
-  .markdown-table {
-    min-width: 440px;
+    padding: var(--space-4);
   }
 }

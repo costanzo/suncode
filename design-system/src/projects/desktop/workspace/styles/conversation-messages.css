@@ -188,7 +188,7 @@
   background: currentColor;
 }
 
-.workspace-message-assistant p {
+.workspace-message-assistant-intermediate > p {
   margin: 0;
 }
 

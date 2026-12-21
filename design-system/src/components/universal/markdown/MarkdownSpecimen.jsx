@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef } from "react";
+import { useCopyFeedback } from "../../../shared/useCopyFeedback.js";
 import specimenImage from "../../../assets/logos/suncode-logo.svg";
 import { Icon } from "../../../shared/Icon.jsx";
 import { Button } from "../button/index.js";
@@ -6,69 +7,26 @@ import markdownSource from "./markdown-specimen.md?raw";
 import "./Markdown.css";
 import { TechnicalMarkdownSpecimen } from "./TechnicalMarkdownSpecimen.jsx";
 
-async function copyText(text) {
-  if (navigator.clipboard?.writeText) {
-    try {
-      await navigator.clipboard.writeText(text);
-      return;
-    } catch {}
-  }
-
-  const textArea = document.createElement("textarea");
-  textArea.value = text;
-  textArea.setAttribute("readonly", "");
-  textArea.setAttribute("aria-hidden", "true");
-  textArea.style.position = "fixed";
-  textArea.style.opacity = "0";
-  document.body.appendChild(textArea);
-  textArea.focus();
-  textArea.select();
-
-  let copied = false;
-  try {
-    copied = document.execCommand("copy");
-  } finally {
-    textArea.remove();
-  }
-
-  if (!copied) {
-    throw new Error("Copy command failed");
-  }
-}
-
 function CodeBlock({ language, children }) {
   const codeRef = useRef(null);
-  const resetTimerRef = useRef(null);
-  const [copied, setCopied] = useState(false);
-
-  useEffect(() => () => window.clearTimeout(resetTimerRef.current), []);
-
-  async function copyCode() {
-    const code = codeRef.current;
-    if (!code) return;
-
-    try {
-      await copyText(code.textContent ?? "");
-
-      setCopied(true);
-      window.clearTimeout(resetTimerRef.current);
-      resetTimerRef.current = window.setTimeout(() => setCopied(false), 1600);
-    } catch {
-      setCopied(false);
-    }
-  }
-
+  const { status, copy } = useCopyFeedback();
+  const copied = status === "copied";
+  const failed = status === "failed";
+  const label = failed ? "Copy failed" : copied ? "Copied" : "Copy code";
   return (
     <div className="markdown-code-block">
       <button
         type="button"
-        className={`markdown-copy-button${copied ? " is-copied" : ""}`}
-        aria-label={copied ? `${language} code copied` : `Copy ${language} code`}
-        title={copied ? "Copied" : "Copy code"}
-        onClick={copyCode}
+        className={`markdown-copy-button is-${status}`}
+        aria-label={failed ? label : copied ? `${language} code copied` : `Copy ${language} code`}
+        title={label}
+        onClick={() => copy(codeRef.current.textContent)}
       >
-        <Icon name={copied ? "check" : "copy"} size={14} />
+        <Icon name={failed ? "warning" : copied ? "check" : "copy"} size={14} />
       </button>
+      <span className="markdown-copy-status" role="status">
+        {status !== "idle" ? label : ""}
+      </span>
       <pre>
         <code ref={codeRef} className={`language-${language}`}>
           {children}
@@ -79,23 +37,7 @@ function CodeBlock({ language, children }) {
 }
 
 export function MarkdownSpecimen() {
-  const resetTimerRef = useRef(null);
-  const [copyStatus, setCopyStatus] = useState("idle");
-
-  useEffect(() => () => window.clearTimeout(resetTimerRef.current), []);
-
-  async function copyMarkdown() {
-    try {
-      await copyText(markdownSource.trim());
-      setCopyStatus("copied");
-    } catch {
-      setCopyStatus("failed");
-    }
-
-    window.clearTimeout(resetTimerRef.current);
-    resetTimerRef.current = window.setTimeout(() => setCopyStatus("idle"), 1600);
-  }
-
+  const { status: copyStatus, copy } = useCopyFeedback();
   const copyLabel =
     copyStatus === "copied" ? "Copied" : copyStatus === "failed" ? "Copy failed" : "Copy Markdown";
 
@@ -107,7 +49,7 @@ export function MarkdownSpecimen() {
           size="sm"
           icon={copyStatus === "copied" ? "check" : copyStatus === "failed" ? "close" : "copy"}
           className={`markdown-document-copy is-${copyStatus}`}
-          onClick={copyMarkdown}
+          onClick={() => copy(markdownSource)}
         >
           {copyLabel}
         </Button>

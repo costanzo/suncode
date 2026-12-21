@@ -8,6 +8,14 @@
   --font-terminal-linux: "DejaVu Sans Mono", "Liberation Mono", "Noto Sans Mono", monospace;
   --conversation-caption-size: 11px;
   --workspace-footer-font: 10px;
+  --markdown-body-size: 14px;
+  --markdown-body-leading: 1.6;
+  --markdown-heading-1: 24px;
+  --markdown-heading-2: 19px;
+  --markdown-heading-3: 16px;
+  --markdown-heading-5: 13px;
+  --markdown-code-size: 13px;
+  --markdown-detail-size: 12px;
   --markdown-display-math-size: 18px;
   --conversation-queue-size: 12px;
   --conversation-queue-preview-lines: 2;

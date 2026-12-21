@@ -203,6 +203,72 @@ public sealed class MarkdownRenderingTests(AvaloniaUiFixture ui)
         Assert.Equal(dark ? MarkdownSyntaxThemes.LightName : MarkdownSyntaxThemes.DarkName, renderer.CodeBlockCustomColorTheme);
     });
 
+    [Theory]
+    [InlineData(1080, false)]
+    [InlineData(360, true)]
+    public Task ReadingColumnKeepsTheFirstHeadingFlushAndGroupsItsParagraph(int width, bool dark) => ui.Run(async () =>
+    {
+        using var surface = new Surface(dark, width);
+        await surface.Set("# Heading\n\n" + string.Concat(Enumerable.Repeat("Readable text. ", 24)) +
+            "\n\n## Subheading\n\nText with **emphasis** and `inline code`.\n\n### Details\n\nEnd.");
+        var renderer = (MarkdownRenderer)surface.Text.Content!;
+        Assert.Equal(0, renderer.TranslatePoint(default, surface.Text)!.Value.X);
+        Assert.Equal(720, renderer.MaxWidth);
+        Assert.InRange(renderer.Bounds.Width, 1, Math.Min(width, 720));
+        var blocks = surface.Descendants<MarkdownTextBlock>().ToArray();
+        Assert.Equal(6, blocks.Length);
+        Assert.Equal([24d, 14, 19, 14, 16, 14], blocks.Select(block => block.FontSize));
+        Assert.Equal(22.4, blocks[1].LineHeight);
+        Assert.Equal(0, blocks[0].TranslatePoint(default, renderer)!.Value.Y);
+        double Gap(int i) => blocks[i].TranslatePoint(default, renderer)!.Value.Y -
+            blocks[i - 1].TranslatePoint(new Point(0, blocks[i - 1].Bounds.Height), renderer)!.Value.Y;
+        Assert.True(Gap(2) > Gap(3));
+        Assert.True(Gap(4) > Gap(5));
+        Assert.InRange(Gap(3), 7, 9);
+    });
+
+    [Fact]
+    public Task WideFencesAndTablesScrollInsideTheMessage() => ui.Run(async () =>
+    {
+        using var surface = new Surface(width: 320);
+        var line = new string('a', 180);
+        await surface.Set($"```text\n{line}\n```\n\n| First | Second | Third |\n| --- | --- | --- |\n| {line} | {line} | {line} |");
+        var code = Assert.Single(surface.Descendants<CodeBlock>());
+        var scroll = Assert.Single(code.GetVisualDescendants().OfType<ScrollViewer>(), item => item.Name == "PART_ScrollViewer");
+        var table = Assert.Single(surface.Descendants<ScrollViewer>(), item => item.Classes.Contains("Table"));
+        foreach (var viewport in new[] { scroll, table })
+        {
+            Assert.True(viewport.Extent.Width > viewport.Viewport.Width);
+            Assert.True(viewport.Bounds.Width <= 320);
+        }
+        Assert.Equal(13, code.CodeTextBlock!.FontSize);
+        Assert.Equal(20, code.CodeTextBlock.LineHeight);
+        Assert.Equal(line, code.Code);
+    });
+
+    [Fact]
+    public Task CodeCopyUsesTheFenceBodyAndReportsClipboardAvailability() => ui.Run(async () =>
+    {
+        using var surface = new Surface(width: 320);
+        await surface.Set("```csharp\nvar x = 1;\n```");
+        var code = Assert.Single(surface.Descendants<CodeBlock>());
+        var copy = Assert.Single(surface.Descendants<Button>(), item => item.Name == "PART_CopyButton");
+        copy.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Assert.Equal(code.Code, await surface.Window.Clipboard!.TryGetTextAsync());
+        Assert.Contains("copy-success", code.Classes);
+        Assert.True(Assert.Single(surface.Descendants<Viewbox>(), item => item.Name == "CheckGlyph").IsVisible);
+        var detached = new Button();
+        var feedback = MarkdownCopy.CopyAsync(detached, "unavailable");
+        Assert.Contains("copy-failed", detached.Classes);
+        Assert.DoesNotContain("copy-success", detached.Classes);
+        await feedback;
+        Assert.DoesNotContain("copy-failed", detached.Classes);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+        while (code.Classes.Contains("copy-success")) await Task.Delay(10, timeout.Token);
+        Assert.False(Assert.Single(surface.Descendants<Viewbox>(), item => item.Name == "CheckGlyph").IsVisible);
+    });
+
     [Fact]
     public Task NormalMarkdownTemplateSelectionAndReattachmentStillWork() => ui.Run(async () =>
     {
@@ -240,7 +306,7 @@ public sealed class MarkdownRenderingTests(AvaloniaUiFixture ui)
         Assert.Equal("x+y", ((MarkdownTextBlock)block.Control).Text);
     });
 
-    private sealed class Surface : IDisposable
+    internal sealed class Surface : IDisposable
     {
         private readonly Application _application = Application.Current!;
         private readonly FluentTheme _theme = new();

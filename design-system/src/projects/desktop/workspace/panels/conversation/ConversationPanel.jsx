@@ -6,6 +6,7 @@ import {
   SingleDropdown,
 } from "../../../../../components/universal/dropdown/index.js";
 import { Modal } from "../../../../../components/universal/modal/index.js";
+import "../../../../../components/universal/markdown/Markdown.css";
 
 import { Icon } from "../../../../../shared/Icon.jsx";
 import { ConversationAttachments } from "./ConversationAttachments.jsx";
@@ -404,7 +405,9 @@ export function ConversationPanel({
               {hasFinalResponse && (
                 <div className="workspace-message workspace-message-assistant">
                   <div className="workspace-assistant-duration">Worked for 42s</div>
-                  <p>{example.response}</p>
+                  <div className="markdown">
+                    {example.responseContent ?? <p>{example.response}</p>}
+                  </div>
                   <div className="workspace-message-footer">
                     <div className="workspace-message-actions">
                       <CopyMessage text={example.response} label="response" />

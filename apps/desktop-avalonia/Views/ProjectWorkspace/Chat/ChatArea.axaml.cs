@@ -5,7 +5,7 @@ using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
-using SvgControl = Avalonia.Svg.Skia.Svg;
+using SunCode.Desktop.Controls;
 using SunCode.Desktop.Models;
 using SunCode.Desktop.Infrastructure;
 using SunCode.Desktop.ViewModels;
@@ -490,26 +490,15 @@ public sealed partial class ChatArea : UserControl
 
     private async void CopyMessage(object? sender, RoutedEventArgs e)
     {
-        if ((sender as Control)?.DataContext is not MessageItem message ||
-            TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
-
-        await clipboard.SetTextAsync(message.Text);
-        ConversationAnnouncement.Text = "Response copied to clipboard";
-        if (sender is not Button button) return;
-
-        ToolTip.SetTip(button, "Copied");
-        if (button.GetVisualDescendants().OfType<SvgControl>().FirstOrDefault() is { } icon)
+        if (sender is not Button { DataContext: MessageItem message } button) return;
+        await MarkdownCopy.CopyAsync(button, message.Text, copied =>
         {
-            icon.Path = "/Assets/icons/check.svg";
-            SvgControl.SetCss(icon, this.FindResource("CopySuccessSvgCss") as string);
-        }
-        await Task.Delay(1400);
-        ConversationAnnouncement.Text = string.Empty;
-        ToolTip.SetTip(button, "Copy response");
-        if (button.GetVisualDescendants().OfType<SvgControl>().FirstOrDefault() is { } resetIcon)
-        {
-            resetIcon.Path = "/Assets/icons/copy.svg";
-            SvgControl.SetCss(resetIcon, this.FindResource("IconSvgCss") as string);
-        }
+            ConversationAnnouncement.Text = copied switch
+            {
+                true => LocalizationService.GetString("LocCopiedToClipboard", "Copied to clipboard."),
+                false => LocalizationService.GetString("LocMarkdownCopyFailed", "Copy failed"),
+                null => string.Empty
+            };
+        });
     }
 }

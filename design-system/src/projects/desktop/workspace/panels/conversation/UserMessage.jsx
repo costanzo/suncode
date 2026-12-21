@@ -1,29 +1,24 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import { Modal } from "../../../../../components/universal/modal/index.js";
+import { useCopyFeedback } from "../../../../../shared/useCopyFeedback.js";
 import { Icon } from "../../../../../shared/Icon.jsx";
 import { ConversationAttachments } from "./ConversationAttachments.jsx";
 
 export function CopyMessage({ text, label }) {
-  const [copied, setCopied] = useState(false);
-  const timer = useRef(null);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
-  const copy = async () => {
-    await navigator.clipboard.writeText(text);
-    setCopied(true);
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setCopied(false), 1400);
-  };
-
+  const { status, copy } = useCopyFeedback();
+  const copied = status === "copied";
+  const failed = status === "failed";
+  const title = failed ? "Copy failed" : copied ? "Copied" : `Copy ${label}`;
   return (
     <button
       type="button"
-      className={`workspace-copy ${copied ? "is-copied" : ""}`}
-      aria-label={copied ? `Copied ${label}` : `Copy ${label}`}
-      title={copied ? "Copied" : `Copy ${label}`}
-      onClick={copy}
+      className={`workspace-copy is-${status}`}
+      aria-label={copied ? `Copied ${label}` : title}
+      title={title}
+      onClick={() => copy(text)}
       data-dialog-initial-focus
     >
-      <Icon name={copied ? "check" : "copy"} size={13} />
+      <Icon name={failed ? "warning" : copied ? "check" : "copy"} size={13} />
     </button>
   );
 }

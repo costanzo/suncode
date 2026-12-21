@@ -413,6 +413,8 @@
   <x:String x:Key="LocViewFullMessage">查看完整消息</x:String>
   <x:String x:Key="LocViewMore">查看更多</x:String>
   <x:String x:Key="LocViewInToolActivity">在工具活动中查看</x:String>
+  <x:String x:Key="LocCopyCode">复制代码</x:String>
+  <x:String x:Key="LocMarkdownCopyFailed">复制失败</x:String>
   <x:String x:Key="LocCopyResponse">复制回复</x:String>
   <x:String x:Key="LocScrollToBottom">滚动到底部</x:String>
   <x:String x:Key="LocBackToMainSession">返回主会话</x:String>

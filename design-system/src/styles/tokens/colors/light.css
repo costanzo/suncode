@@ -31,6 +31,16 @@
   --danger-surface: #fae6e4;
   --danger-border: #dda09b;
   --editor-line-number: #87939e;
+  --markdown-syntax-comment: #65717d;
+  --markdown-syntax-keyword: #315f86;
+  --markdown-syntax-function: #7b5b16;
+  --markdown-syntax-string: #35683c;
+  --markdown-syntax-number: #764b7d;
+  --markdown-syntax-property: #21636a;
+  --markdown-syntax-variable: #664b83;
+  --markdown-syntax-type: #4c681e;
+  --markdown-syntax-annotation: #8a4b25;
+  --markdown-syntax-punctuation: #44515e;
   --editor-syntax-keyword: #8a5b16;
   --editor-syntax-type: #356d98;
   --editor-syntax-string: #34734e;

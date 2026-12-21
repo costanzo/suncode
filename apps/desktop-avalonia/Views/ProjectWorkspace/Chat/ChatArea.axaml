@@ -8,6 +8,30 @@
              x:Class="SunCode.Desktop.Views.ProjectWorkspace.Chat.ChatArea"
              x:DataType="vm:DesktopViewModel">
   <UserControl.Styles>
+    <Style Selector="Button.copy-response">
+      <Setter Property="ToolTip.Tip" Value="{DynamicResource LocCopyResponse}" />
+      <Setter Property="AutomationProperties.Name" Value="{DynamicResource LocCopyResponse}" />
+      <Style Selector="^ svg|Svg">
+        <Setter Property="Path" Value="/Assets/icons/copy.svg" />
+        <Setter Property="Css" Value="{DynamicResource IconSvgCss}" />
+      </Style>
+    </Style>
+    <Style Selector="Button.copy-response.copy-success">
+      <Setter Property="ToolTip.Tip" Value="{DynamicResource LocCopiedToClipboard}" />
+      <Setter Property="AutomationProperties.Name" Value="{DynamicResource LocCopiedToClipboard}" />
+      <Style Selector="^ svg|Svg">
+        <Setter Property="Path" Value="/Assets/icons/check.svg" />
+        <Setter Property="Css" Value="{DynamicResource CopySuccessSvgCss}" />
+      </Style>
+    </Style>
+    <Style Selector="Button.copy-response.copy-failed">
+      <Setter Property="ToolTip.Tip" Value="{DynamicResource LocMarkdownCopyFailed}" />
+      <Setter Property="AutomationProperties.Name" Value="{DynamicResource LocMarkdownCopyFailed}" />
+      <Style Selector="^ svg|Svg">
+        <Setter Property="Path" Value="/Assets/icons/warning.svg" />
+        <Setter Property="Css" Value="{DynamicResource DangerSvgCss}" />
+      </Style>
+    </Style>
     <Style Selector="Button.tool-card">
       <Setter Property="HorizontalContentAlignment" Value="Stretch" />
       <Setter Property="Background" Value="Transparent" />
@@ -302,8 +326,8 @@
                 </Grid>
                 <Grid ColumnDefinitions="*,Auto" Margin="-7,0,0,0">
                   <StackPanel Orientation="Horizontal" Spacing="6" Margin="0" HorizontalAlignment="Left">
-                    <Button Classes="quiet" Width="26" Height="26" MinHeight="26" Padding="5" Click="CopyMessage" ToolTip.Tip="{DynamicResource LocCopyResponse}" AutomationProperties.Name="{DynamicResource LocCopyResponse}" IsVisible="{Binding ShowCopy}">
-                      <svg:Svg Path="/Assets/icons/copy.svg" Css="{DynamicResource IconSvgCss}" />
+                    <Button Classes="quiet copy-response" Width="26" Height="26" MinHeight="26" Padding="5" Click="CopyMessage" IsVisible="{Binding ShowCopy}">
+                      <svg:Svg />
                     </Button>
                     <TextBlock Classes="assistant-completed-time"
                                Text="{Binding CompletionTimeText}"

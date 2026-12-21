@@ -412,6 +412,8 @@
   <x:String x:Key="LocViewFullMessage">View full message</x:String>
   <x:String x:Key="LocViewMore">View more</x:String>
   <x:String x:Key="LocViewInToolActivity">View in Tool activity</x:String>
+  <x:String x:Key="LocCopyCode">Copy code</x:String>
+  <x:String x:Key="LocMarkdownCopyFailed">Copy failed</x:String>
   <x:String x:Key="LocCopyResponse">Copy response</x:String>
   <x:String x:Key="LocScrollToBottom">Scroll to bottom</x:String>
   <x:String x:Key="LocBackToMainSession">Back to main session</x:String>
