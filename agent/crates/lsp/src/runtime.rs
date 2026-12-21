@@ -707,6 +707,7 @@ pub(crate) fn infer_language_id(path: &str) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use std::time::Duration;
 
     #[cfg(unix)]
@@ -803,22 +804,29 @@ mod tests {
 
     #[test]
     fn results_use_model_facing_paths_and_one_based_ranges() {
-        struct Paths;
+        struct Paths(PathBuf);
         impl PathScopes for Paths {
             fn resolve(&self, _: &str) -> Result<suncode_common::tool::ScopedPath, BusinessError> {
                 unreachable!()
             }
             fn display_path(&self, path: &Path) -> Option<String> {
-                path.strip_prefix("/project")
+                path.strip_prefix(&self.0)
                     .ok()
-                    .map(|relative| relative.to_string_lossy().into_owned())
+                    .map(|relative| relative.to_string_lossy().replace('\\', "/"))
             }
         }
+        let directory = tempfile::tempdir().unwrap();
+        let paths = Paths(directory.path().join("project"));
+        let uri = |path| {
+            Url::from_file_path(directory.path().join(path))
+                .unwrap()
+                .to_string()
+        };
         let raw = json!([
-            {"uri":"file:///project/src/lib.rs","range":{"start":{"line":0,"character":4},"end":{"line":0,"character":9}}},
-            {"uri":"file:///elsewhere/secret.rs","range":{"start":{"line":2,"character":0},"end":{"line":2,"character":1}}}
+            {"uri":uri("project/src/lib.rs"),"range":{"start":{"line":0,"character":4},"end":{"line":0,"character":9}}},
+            {"uri":uri("elsewhere/secret.rs"),"range":{"start":{"line":2,"character":0},"end":{"line":2,"character":1}}}
         ]);
-        let result = normalize_result("src/main.rs", raw, &Paths);
+        let result = normalize_result("src/main.rs", raw, &paths);
         assert_eq!(result["path"], "src/main.rs");
         assert_eq!(result["result"][0]["path"], "src/lib.rs");
         assert_eq!(

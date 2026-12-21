@@ -250,22 +250,24 @@ impl Store {
     }
 }
 
-/// Deletes one session's turn chagnes and returns the stored versions they
+/// Deletes one session's turn changes and returns the stored versions they
 /// referenced.
 pub(crate) fn delete_for_session(
     connection: &mut SqliteConnection,
     session_id: &str,
 ) -> Result<Vec<StoredFileVersion>, BusinessError> {
-    let versions = sql_query("\
-    SELECT baseline_stored_on AS stored_on, baseline_sha256 AS sha256\
-        FROM session_turn_change \
-        WHERE session_id = ?1 AND baseline_sha256 IS NOT NULL\
-    UNION SELECT current_stored_on, current_sha256\
-        FROM session_turn_change \
-        WHERE session_id = ?1 AND current_sha256 IS NOT NULL")
-        .bind::<Text, _>(session_id)
-        .load::<VersionRow>(connection)
-        .map_err(crate::database_error)?;
+    let versions = sql_query(
+        "SELECT baseline_stored_on AS stored_on, baseline_sha256 AS sha256
+         FROM session_turn_change
+         WHERE session_id = ?1 AND baseline_sha256 IS NOT NULL
+         UNION
+         SELECT current_stored_on, current_sha256
+         FROM session_turn_change
+         WHERE session_id = ?1 AND current_sha256 IS NOT NULL",
+    )
+    .bind::<Text, _>(session_id)
+    .load::<VersionRow>(connection)
+    .map_err(crate::database_error)?;
     sql_query("DELETE FROM session_turn_change WHERE session_id = ?")
         .bind::<Text, _>(session_id)
         .execute(connection)

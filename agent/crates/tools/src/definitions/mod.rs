@@ -137,6 +137,7 @@ mod tests {
             .unwrap();
         assert!(grep.description.contains("Do not use bash"));
         assert!(grep.description.contains("counting matches"));
+        assert!(grep.description.contains("unicode_column"));
         assert!(grep.parameters["properties"].get("query").is_none());
         assert_eq!(grep.parameters["properties"]["limit"]["maximum"], 500);
         assert!(bash

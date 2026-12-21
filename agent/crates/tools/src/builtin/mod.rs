@@ -121,12 +121,12 @@ impl ToolProvider for BuiltinTools {
             let raw = self
                 .run_blocking(root.clone(), method, params, &context)
                 .await?;
-            Ok(translate::normalize_result(
+            translate::normalize_result(
                 invocation.name,
                 raw,
                 dependency_id.as_deref().map(|id| (id, root.as_path())),
             )
-            .into())
+            .map(ToolResult::from)
         })
     }
 }

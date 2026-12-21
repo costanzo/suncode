@@ -10,7 +10,10 @@ use super::services::TurnServices;
 use super::{EventPayload, ToolOutputPayload};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde_json::Value;
-use std::sync::Arc;
+use std::{
+    path::{Component, Path},
+    sync::Arc,
+};
 use suncode_common::tool::{
     BoxFuture, Cancellation, CatalogContext, Document, DocumentReader, PathScopes, ScopedPath,
     ToolDefinition, ToolOutput, ToolProvider,
@@ -148,6 +151,42 @@ fn canonical_prefix(path: &std::path::Path) -> Option<std::path::PathBuf> {
     }
 }
 
+/// File URIs drop the verbatim prefix from canonical Windows paths. Match
+/// the drive or UNC share lexically, without probing a server-supplied path.
+fn display_relative<'a>(path: &'a Path, root: &Path) -> Option<&'a Path> {
+    if let Ok(relative) = path.strip_prefix(root) {
+        return Some(relative);
+    }
+    #[cfg(windows)]
+    {
+        use std::path::Prefix;
+        let mut path = path.components();
+        let mut root = root.components();
+        let (Component::Prefix(prefix), Component::Prefix(base)) = (path.next()?, root.next()?)
+        else {
+            return None;
+        };
+        match (prefix.kind(), base.kind()) {
+            (Prefix::Disk(a), Prefix::VerbatimDisk(b)) if a == b => {}
+            (Prefix::UNC(host, share), Prefix::VerbatimUNC(server, name))
+                if host.eq_ignore_ascii_case(server) && share == name => {}
+            _ => return None,
+        }
+        // A bare verbatim UNC share has an implicit root with no separator.
+        if path.next()? != Component::RootDir {
+            return None;
+        }
+        match root.next() {
+            Some(Component::RootDir) => {}
+            None if matches!(base.kind(), Prefix::VerbatimUNC(_, _)) => {}
+            _ => return None,
+        }
+        path.as_path().strip_prefix(root.as_path()).ok()
+    }
+    #[cfg(not(windows))]
+    None
+}
+
 impl PathScopes for StorePathScopes<'_> {
     fn resolve(&self, path: &str) -> Result<ScopedPath, BusinessError> {
         if !path.starts_with(DEPENDENCY_PREFIX) {
@@ -175,15 +214,22 @@ impl PathScopes for StorePathScopes<'_> {
         })
     }
 
-    fn display_path(&self, path: &std::path::Path) -> Option<String> {
-        if let Ok(relative) = path.strip_prefix(self.project_root) {
+    fn display_path(&self, path: &Path) -> Option<String> {
+        let relative_to = |root: &Path| {
+            display_relative(path, root).filter(|relative| {
+                relative
+                    .components()
+                    .all(|part| matches!(part, Component::Normal(_)))
+            })
+        };
+        if let Some(relative) = relative_to(self.project_root) {
             return Some(relative.to_string_lossy().replace('\\', "/"));
         }
         let dependencies = self.store.project_dependencies(self.project_id).ok()?;
         dependencies.iter().find_map(|dependency| {
-            path.strip_prefix(&dependency.canonical_root)
-                .ok()
-                .map(|_| path.to_string_lossy().into_owned())
+            let root = Path::new(&dependency.canonical_root);
+            let relative = relative_to(root)?;
+            Some(root.join(relative).to_string_lossy().into_owned())
         })
     }
 }
@@ -269,6 +315,92 @@ impl ToolOutput for EventOutput {
                 stream: stream.to_owned(),
                 chunk_base64: STANDARD.encode(bytes),
             }),
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    #[test]
+    fn lsp_file_uris_map_to_project_and_dependency_paths() {
+        fn server_path(path: &Path) -> PathBuf {
+            url::Url::from_file_path(path)
+                .unwrap()
+                .to_file_path()
+                .unwrap()
+        }
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path().canonicalize().unwrap();
+        let project_root = root.join("project");
+        let dependency = root.join("shared");
+        std::fs::create_dir(&project_root).unwrap();
+        std::fs::create_dir(&dependency).unwrap();
+        let store = Store::open_memory().unwrap();
+        let project = store
+            .project(project_root.to_str().unwrap(), "Fixture")
+            .unwrap();
+        store
+            .add_project_dependency(&project.project_id, dependency.to_str().unwrap(), "Shared")
+            .unwrap();
+        let paths = StorePathScopes {
+            store: &store,
+            project_id: &project.project_id,
+            project_root: &project_root,
+        };
+
+        assert_eq!(
+            paths
+                .display_path(&server_path(&project_root.join("src").join("lib.rs")))
+                .as_deref(),
+            Some("src/lib.rs")
+        );
+        let shared = dependency.join("lib.rs");
+        assert_eq!(
+            paths.display_path(&server_path(&shared)).as_deref(),
+            shared.to_str()
+        );
+        assert_eq!(
+            paths.display_path(&server_path(&root.join("outside.rs"))),
+            None
+        );
+        assert_eq!(
+            paths.display_path(&server_path(&project_root).join("..").join("outside.rs")),
+            None
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_display_paths_must_match_the_drive_or_share() {
+        let root = Path::new(r"\\?\UNC\Server\share\project");
+        assert_eq!(
+            display_relative(
+                Path::new(r"\\server\share\lib.rs"),
+                Path::new(r"\\?\UNC\server\share")
+            ),
+            Some(Path::new("lib.rs"))
+        );
+        assert_eq!(
+            display_relative(Path::new(r"\\server\share\project\lib.rs"), root),
+            Some(Path::new("lib.rs"))
+        );
+        assert_eq!(
+            display_relative(Path::new(r"\\server\other\project\lib.rs"), root),
+            None
+        );
+        assert_eq!(
+            display_relative(Path::new(r"\\other\share\project\lib.rs"), root),
+            None
+        );
+        assert_eq!(
+            display_relative(
+                Path::new(r"D:\project\lib.rs"),
+                Path::new(r"\\?\C:\project")
+            ),
+            None
         );
     }
 }

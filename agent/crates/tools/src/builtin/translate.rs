@@ -342,19 +342,21 @@ pub(crate) fn normalize_result(
     name: &str,
     mut value: Value,
     dependency: Option<(&str, &Path)>,
-) -> Value {
+) -> Result<Value, BusinessError> {
     if name == "read" {
-        if let Some(encoded) = value
-            .get("data_base64")
-            .and_then(Value::as_str)
-            .map(str::to_string)
-        {
-            if let Ok(bytes) = STANDARD.decode(&encoded) {
-                if let Ok(text) = String::from_utf8(bytes) {
-                    value["content"] = json!(text);
-                }
-            }
-        }
+        // The operation already transcodes BOM-marked UTF-16LE. Only expose a
+        // successful read if the preview can be delivered as text.
+        let bytes = value["data_base64"]
+            .as_str()
+            .and_then(|encoded| STANDARD.decode(encoded).ok())
+            .ok_or_else(|| BusinessError::new("read_failed", "invalid read payload"))?;
+        let content = String::from_utf8(bytes).map_err(|_| {
+            BusinessError::new(
+                "encoding_unsupported",
+                "read requires UTF-8 or BOM-marked UTF-16LE text",
+            )
+        })?;
+        value["content"] = Value::String(content);
         if let Some(object) = value.as_object_mut() {
             object.remove("data_base64");
         }
@@ -419,7 +421,7 @@ pub(crate) fn normalize_result(
             }
         }
     }
-    value
+    Ok(value)
 }
 
 fn qualify_result_path(value: &mut Value, key: &str, root: &Path) {

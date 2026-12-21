@@ -3,7 +3,7 @@ use serde_json::{json, Value};
 pub(super) fn read() -> (&'static str, &'static str, Value) {
     (
         "read",
-        "Read a bounded text file, including BOM-marked UTF-16LE up to 16 MiB. Use offset (1-indexed) and limit to continue through large UTF-8 files. Reading from the start without a line limit returns the raw full-file sha256 when the source fits within 16 MiB, even if the preview is truncated. Pass sha256 as expected_sha256 to overwrite or delete the file. source_sha256 also accompanies bounded partial reads for change detection; it does not mean all content was shown. Relative paths resolve inside the main project. Use real absolute paths for files in registered dependencies; legacy dependency:<dependencyId>/<path> aliases are also accepted.",
+        "Read bounded UTF-8 previews. BOM-marked UTF-16LE files up to 16 MiB are also supported. An undecodable preview returns encoding_unsupported. Use offset (1-indexed) and limit to continue through large UTF-8 files. Reading from the start without a line limit returns the raw full-file sha256 when the source fits within 16 MiB, even if the preview is truncated. Pass sha256 as expected_sha256 to overwrite or delete the file. Partial reads may include source_sha256 for change detection even when only part of the file was shown. Relative paths resolve inside the main project. Use real absolute paths for files in registered dependencies. Legacy dependency:<dependencyId>/<path> aliases are also accepted.",
         json!({
             "type": "object",
             "required": ["path"],
@@ -64,7 +64,7 @@ pub(super) fn glob() -> (&'static str, &'static str, Value) {
 pub(super) fn grep() -> (&'static str, &'static str, Value) {
     (
         "grep",
-        "Fast content search for regular expressions. Use this tool whenever you need to find files or matching lines. Do not use bash to run grep or rg for normal file search; use bash with rg only when you explicitly need raw terminal behavior such as counting matches. Results are bounded to 100 matches. Set path to a project subdirectory or the real absolute path of a registered dependency directory. Legacy dependency aliases are accepted.",
+        "Fast content search for regular expressions. Use this tool whenever you need to find files or matching lines. Do not use bash to run grep or rg for normal file search. Use bash with rg only when you explicitly need raw terminal behavior such as counting matches. Returns up to 100 matches by default. The column field counts UTF-8 bytes from 1. For LSP, pass line and unicode_column (one-based Unicode scalar position) when available. Set path to a project subdirectory or the real absolute path of a registered dependency directory. Legacy dependency aliases are accepted.",
         json!({
             "type": "object",
             "required": ["pattern"],

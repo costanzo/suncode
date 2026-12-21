@@ -114,8 +114,35 @@ fn incompatible_provider_schema_is_rejected_without_migration() {
     assert_eq!(error.code, "database_schema_incompatible");
 }
 
+fn assert_rejected_without_migration(path: &std::path::Path, expected_version: i32) {
+    let snapshot = || {
+        let mut connection = SqliteConnection::establish(path.to_str().unwrap()).unwrap();
+        assert_eq!(
+            crate::store::user_version(&mut connection).unwrap(),
+            expected_version
+        );
+        let mut read = |query: &str| {
+            sql_query(query)
+                .load::<crate::rows::StringRow>(&mut connection)
+                .unwrap()
+                .into_iter()
+                .map(|row| row.value)
+                .collect::<Vec<_>>()
+        };
+        let schema =
+            read("SELECT sql AS value FROM sqlite_schema WHERE sql IS NOT NULL ORDER BY name");
+        let models = read("SELECT model_id AS value FROM llm_model ORDER BY model_id");
+        assert!(!models.is_empty());
+        (schema, models)
+    };
+    let before = snapshot();
+    let error = Store::open(path).err().unwrap();
+    assert_eq!(error.code, "database_schema_incompatible");
+    assert_eq!(snapshot(), before);
+}
+
 #[test]
-fn existing_sixteen_table_database_without_mcp_receives_additive_table() {
+fn unversioned_database_without_mcp_is_rejected_without_migration() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("agent.sqlite3");
     let mut connection = SqliteConnection::establish(path.to_str().unwrap()).unwrap();
@@ -130,12 +157,11 @@ fn existing_sixteen_table_database_without_mcp_receives_additive_table() {
     }
     drop(connection);
 
-    let store = Store::open(&path).unwrap();
-    assert!(store.mcp_servers().unwrap().is_empty());
+    assert_rejected_without_migration(&path, 0);
 }
 
 #[test]
-fn immediately_previous_seventeen_table_database_receives_language_server_table() {
+fn unversioned_database_without_language_server_is_rejected_without_migration() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("agent.sqlite3");
     let mut connection = SqliteConnection::establish(path.to_str().unwrap()).unwrap();
@@ -150,12 +176,11 @@ fn immediately_previous_seventeen_table_database_receives_language_server_table(
     }
     drop(connection);
 
-    let store = Store::open(&path).unwrap();
-    assert!(store.language_servers().unwrap().is_empty());
+    assert_rejected_without_migration(&path, 0);
 }
 
 #[test]
-fn immediately_previous_schema_receives_subagent_table_and_session_columns() {
+fn unversioned_database_without_subagent_support_is_rejected_without_migration() {
     const PREVIOUS_SESSION_SCHEMA: &str = r#"
         CREATE TABLE IF NOT EXISTS session (
             session_id TEXT PRIMARY KEY CHECK(length(session_id) > 0),
@@ -195,28 +220,7 @@ fn immediately_previous_schema_receives_subagent_table_and_session_columns() {
     }
     drop(connection);
 
-    let store = Store::open(&path).unwrap();
-    let project = store
-        .project("/tmp/suncode-migrated-child", "Migrated")
-        .unwrap();
-    let parent = store
-        .create_session(&project.project_id, Some("Parent"), Some("gpt-5.5"))
-        .unwrap();
-    let child = store
-        .create_child_session(
-            &project.project_id,
-            &parent.session_id,
-            "builtin.architect.v1",
-            1,
-            "Review architecture",
-            "gpt-5.5",
-        )
-        .unwrap();
-    assert_eq!(child.kind, "child");
-    assert_eq!(
-        child.parent_session_id.as_deref(),
-        Some(parent.session_id.as_str())
-    );
+    assert_rejected_without_migration(&path, 0);
 }
 
 #[test]
@@ -252,6 +256,74 @@ fn diesel_store_round_trips_project_and_session() {
             .as_deref(),
         Some("Test")
     );
+}
+
+#[test]
+fn permanent_session_deletion_releases_only_unreferenced_file_versions() {
+    let store = Store::open_memory().unwrap();
+    let project = store.project("/tmp/versions", "Versions").unwrap();
+    let first = store
+        .create_session(&project.project_id, None, None)
+        .unwrap();
+    let second = store
+        .create_session(&project.project_id, None, None)
+        .unwrap();
+    let day = chrono::Utc::now().format("%Y-%m-%d").to_string();
+    let version = |digest: &str| StoredFileVersion {
+        stored_on: day.clone(),
+        sha256: digest.repeat(64),
+    };
+    let original = version("a");
+    let shared = version("b");
+    let latest = version("c");
+    for (session_id, turn_id, baseline, current) in [
+        (&first.session_id, "first", &original, &shared),
+        (&second.session_id, "second", &shared, &latest),
+    ] {
+        store
+            .append_content(
+                session_id,
+                "turn.state",
+                &json!({"turn_id": turn_id, "state": "completed"}),
+            )
+            .unwrap();
+        store
+            .append_content(
+                session_id,
+                "checkpoint.captured",
+                &json!({
+                    "turn_id": turn_id, "path": "src/lib.rs",
+                    "baseline_sha256": baseline.sha256, "baseline_stored_on": day,
+                    "current_sha256": current.sha256, "current_stored_on": day,
+                    "binary": false, "additions": 1, "deletions": 1
+                }),
+            )
+            .unwrap();
+    }
+
+    store.set_session_archived(&first.session_id, true).unwrap();
+    let deleted = store.delete_session(&first.session_id).unwrap();
+    assert_eq!(deleted.file_versions, vec![original]);
+    assert!(store
+        .turn_file_versions(&first.session_id, "first")
+        .unwrap()
+        .is_empty());
+    let retained = store
+        .turn_file_version(&second.session_id, "second", "src/lib.rs")
+        .unwrap()
+        .unwrap();
+    assert_eq!(retained.baseline.as_ref(), Some(&shared));
+    assert_eq!(retained.current.as_ref(), Some(&latest));
+
+    store
+        .set_session_archived(&second.session_id, true)
+        .unwrap();
+    let mut released = store
+        .delete_session(&second.session_id)
+        .unwrap()
+        .file_versions;
+    released.sort();
+    assert_eq!(released, vec![shared, latest]);
 }
 
 #[test]
@@ -1441,8 +1513,7 @@ fn newer_schema_version_is_rejected() {
             ))
             .unwrap();
     }
-    let error = Store::open(&path).err().unwrap();
-    assert!(error.message.contains("newer than this build supports"));
+    assert_rejected_without_migration(&path, crate::store::SCHEMA_VERSION + 1);
 }
 
 #[test]

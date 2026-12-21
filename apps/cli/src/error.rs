@@ -40,7 +40,7 @@ impl CliError {
         }
     }
 
-    pub fn from_business(error: BusinessError) -> Self {
+    pub fn from_business(mut error: BusinessError) -> Self {
         let exit_code = match error.code.as_str() {
             "invalid_arguments" | "serialization_error" => 2,
             "model_unavailable"
@@ -54,7 +54,12 @@ impl CliError {
             | "question_required"
             | "authorization_denied"
             | "policy_denied" => 4,
-            "agent_already_active" => 5,
+            "agent_already_active" => {
+                error.message.push_str(
+                    ". Close the other SunCode host or set SUNCODE_DATA_DIRECTORY to a different directory.",
+                );
+                5
+            }
             _ => 1,
         };
         Self {

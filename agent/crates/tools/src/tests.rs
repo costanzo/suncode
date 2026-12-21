@@ -210,8 +210,8 @@ fn searches_with_rust_regexes_and_ripgrep_filters() {
     assert_eq!(
         regex_result["result"]["matches"],
         json!([
-            {"path":"src/main.rs","line":1,"column":1,"preview":"value 123 and value 456"},
-            {"path":"src/main.rs","line":1,"column":15,"preview":"value 456"}
+            {"path":"src/main.rs","line":1,"column":1,"unicode_column":1,"preview":"value 123 and value 456"},
+            {"path":"src/main.rs","line":1,"column":15,"unicode_column":15,"preview":"value 456"}
         ])
     );
     assert_eq!(regex_result["result"]["truncated"], false);
@@ -238,6 +238,34 @@ fn searches_with_rust_regexes_and_ripgrep_filters() {
         dispatch(invalid, Some(&root), Some(&checkpoints)).unwrap()["error"]["code"],
         "invalid_arguments"
     );
+    cleanup(&root, &checkpoints);
+}
+
+#[test]
+fn grep_reports_byte_and_unicode_columns_across_matches_and_lines() {
+    let (root, checkpoints) = temporary_roots("grep-columns");
+    fs::write(root.join("file.txt"), "中文needle😀needle\r\n😀needle\r\n").unwrap();
+    let search = |query: &str| {
+        let response = dispatch(
+            request("tool/grep", json!({"query":query,"pattern":"file.txt"})),
+            Some(&root),
+            Some(&checkpoints),
+        )
+        .unwrap();
+        response["result"]["matches"].clone()
+    };
+    assert_eq!(
+        search("needle"),
+        json!([
+            {"path":"file.txt","line":1,"column":7,"unicode_column":3,"preview":"needle😀needle"},
+            {"path":"file.txt","line":1,"column":17,"unicode_column":10,"preview":"needle"},
+            {"path":"file.txt","line":2,"column":5,"unicode_column":2,"preview":"needle"}
+        ])
+    );
+    let matches = search(r"(?-u:\xB8)|needle");
+    assert_eq!(matches[0]["column"], 2);
+    assert_eq!(matches[0].get("unicode_column"), Some(&Value::Null));
+    assert_eq!(matches[1]["unicode_column"], 3);
     cleanup(&root, &checkpoints);
 }
 

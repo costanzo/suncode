@@ -92,6 +92,26 @@ fn doctor_emits_the_versioned_jsonl_envelope() {
 }
 
 #[test]
+fn locked_data_directory_reports_agent_already_active() {
+    let directory = tempfile::tempdir().unwrap();
+    let lock = std::fs::File::create_new(directory.path().join("agent.lock")).unwrap();
+    lock.try_lock().unwrap();
+    let output = command(directory.path())
+        .args(["--output", "jsonl", "models"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(5), "{output:?}");
+    let error: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(error["type"], "error");
+    assert_eq!(error["data"]["code"], "agent_already_active");
+    assert!(error["data"]["message"]
+        .as_str()
+        .unwrap()
+        .contains("SUNCODE_DATA_DIRECTORY"));
+    assert!(!directory.path().join("data/sqlite/agent.sqlite3").exists());
+}
+
+#[test]
 fn models_runs_against_a_fresh_embedded_agent() {
     let directory = tempfile::tempdir().unwrap();
     let output = command(directory.path()).arg("models").output().unwrap();

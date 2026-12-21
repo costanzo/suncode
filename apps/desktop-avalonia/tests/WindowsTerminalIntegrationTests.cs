@@ -18,6 +18,8 @@ public sealed class WindowsTerminalIntegrationTests(AvaloniaUiFixture ui)
     // Use a split string so echoed input cannot be mistaken for command output.
     private const string Command = "Write-Output ('SunCodeConPty' + 'RoundTrip')\r";
     private const string Marker = "SunCodeConPtyRoundTrip";
+    private static readonly string WindowsPowerShellModules = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.Windows), "System32", "WindowsPowerShell", "v1.0", "Modules");
     private static readonly string[] Arguments = ["-NoLogo", "-NoProfile", "-NoExit", "-Command",
         "if (Get-Command Set-PSReadLineOption -ErrorAction SilentlyContinue) { Set-PSReadLineOption -HistorySaveStyle SaveNothing }"];
 
@@ -35,7 +37,7 @@ public sealed class WindowsTerminalIntegrationTests(AvaloniaUiFixture ui)
         // Do not let a PowerShell 7 parent inject its module versions into 5.1.
         Dictionary<string, string>? environment = powerShell7 ? null : new()
         {
-            ["PSModulePath"] = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "System32", "WindowsPowerShell", "v1.0", "Modules")
+            ["PSModulePath"] = WindowsPowerShellModules
         };
         pty.Start(path, workingDirectory: Path.GetTempPath(), environment: environment, arguments: Arguments);
         await output.Prompt.Task.WaitAsync(TimeSpan.FromSeconds(15));
@@ -93,8 +95,12 @@ public sealed class WindowsTerminalIntegrationTests(AvaloniaUiFixture ui)
             var terminal = Assert.IsType<TerminalControl>(view.FindControl<TerminalControl>("Terminal"));
             var output = new TerminalOutput();
             terminal.DataReceived += (_, args) => output.Append(args.Data.Span);
+            // The control inherits the test process environment at startup and restart.
+            // This UI collection runs serially. Restore the original path even on timeout.
+            var modules = Environment.GetEnvironmentVariable("PSModulePath");
             try
             {
+                if (!powerShell7) Environment.SetEnvironmentVariable("PSModulePath", WindowsPowerShellModules);
                 window.Show(); Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
                 if (delayedResolution)
                 {
@@ -116,7 +122,11 @@ public sealed class WindowsTerminalIntegrationTests(AvaloniaUiFixture ui)
                 await restarted.Prompt.Task.WaitAsync(TimeSpan.FromSeconds(15));
                 await AssertShellGridAsync(terminal, 3);
             }
-            finally { model.RequestStop(); window.Close(); pending.TrySetCanceled(); }
+            finally
+            {
+                if (!powerShell7) Environment.SetEnvironmentVariable("PSModulePath", modules);
+                model.RequestStop(); window.Close(); pending.TrySetCanceled();
+            }
         });
     }
 

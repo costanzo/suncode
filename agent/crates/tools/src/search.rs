@@ -12,6 +12,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 use suncode_common::BusinessError;
 
+const MAX_PREVIEW_CHARS: usize = 240;
+
 pub(crate) fn glob(
     project_root: Option<&Path>,
     args: &GlobArguments,
@@ -71,6 +73,9 @@ impl Sink for MatchSink<'_> {
             }
         }
 
+        let text = std::str::from_utf8(line).map_err(io::Error::other)?;
+        let mut last_byte = 0;
+        let mut column = 1;
         let mut stop = false;
         self.matcher
             .find_iter(line, |found| {
@@ -80,14 +85,23 @@ impl Sink for MatchSink<'_> {
                     return false;
                 }
                 let start = found.start();
-                let preview: String = String::from_utf8_lossy(&line[start..])
+                // Count each prefix once. A byte-mode match inside a scalar has no LSP position.
+                let unicode_column = text.get(last_byte..start).map(|prefix| {
+                    column += prefix.chars().count();
+                    last_byte = start;
+                    column
+                });
+                // At most four UTF-8 bytes per scalar. Avoid decoding the whole suffix per hit.
+                let preview_end = line.len().min(start + MAX_PREVIEW_CHARS * 4);
+                let preview: String = String::from_utf8_lossy(&line[start..preview_end])
                     .chars()
-                    .take(240)
+                    .take(MAX_PREVIEW_CHARS)
                     .collect();
                 self.matches.push(json!({
                     "path": self.relative,
                     "line": line_number,
                     "column": start + 1,
+                    "unicode_column": unicode_column,
                     "preview": preview,
                 }));
                 true

@@ -2002,7 +2002,16 @@ fn session_snapshot_serializes_normalized_conversation_turns() {
         .append_content(
             &session.session_id,
             "checkpoint.captured",
-            &json!({"turn_id":"turn-1","tool_call_id":"call-1","manifest_id":"manifest-1","checkpoint_id":"checkpoint-1","path":"src/lib.rs","ordinal":0}),
+            &json!({
+                "turn_id": "turn-1",
+                "tool_call_id": "call-1",
+                "path": "src/lib.rs",
+                "current_sha256": "a".repeat(64),
+                "current_stored_on": chrono::Utc::now().format("%Y-%m-%d").to_string(),
+                "binary": false,
+                "additions": 2,
+                "deletions": 0
+            }),
         )
         .unwrap();
     let sdk = AgentSdk::from_state_for_test(state);
@@ -2021,8 +2030,14 @@ fn session_snapshot_serializes_normalized_conversation_turns() {
         "Persisted progress"
     );
     assert_eq!(
-        snapshot["conversationTurns"][0]["changedPaths"],
-        json!(["src/lib.rs"])
+        snapshot["conversationTurns"][0]["changes"],
+        json!([{
+            "path": "src/lib.rs",
+            "status": "added",
+            "binary": false,
+            "additions": 2,
+            "deletions": 0
+        }])
     );
 }
 

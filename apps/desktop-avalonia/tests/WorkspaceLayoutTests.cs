@@ -162,15 +162,23 @@ public sealed class WorkspaceLayoutTests
     {
         using var viewModel = new DesktopViewModel();
 
-        viewModel.ApplySnapshot(new SessionSnapshotProjection(
-            [], [], [], [], [], null, null, "turn-1", "running"));
+        var turn = new SessionSnapshotProjection(
+            [], [], [], "turn-1", [], [], null, null, "turn-1", "running");
+        viewModel.ApplySnapshot(turn);
 
         Assert.False(viewModel.IsReviewChangesVisible);
 
-        viewModel.ApplySnapshot(new SessionSnapshotProjection(
-            [], [], [], ["src/App.cs"], [], null, null, "turn-1", "running"));
+        var change = new TurnChangeItem("src/App.cs", "modified", 2, 1, false);
+        viewModel.ApplySnapshot(turn with { TurnChanges = [change] });
 
         Assert.True(viewModel.IsReviewChangesVisible);
+        Assert.Equal(turn.ActiveTurnId, viewModel.TurnChangesTurnId);
+        Assert.Equal(change, Assert.Single(viewModel.TurnChanges));
+
+        viewModel.ApplySnapshot(turn with { TurnChangesTurnId = "turn-2", ActiveTurnId = "turn-2" });
+
+        Assert.False(viewModel.IsReviewChangesVisible);
+        Assert.Empty(viewModel.TurnChanges);
     }
 
     [Theory]

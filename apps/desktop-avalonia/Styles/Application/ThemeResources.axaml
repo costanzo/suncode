@@ -6,7 +6,7 @@
        installed CJK font. -->
   <FontFamily x:Key="MonoFontFamily">fonts:SunCode#JetBrains Mono, JetBrains Mono, SF Mono, Menlo, Monaco, Consolas, monospace</FontFamily>
   <FontFamily x:Key="SansFontFamily">fonts:SunCode#Noto Sans, Noto Sans, Noto Sans CJK SC, fonts:SunCode#Noto Sans SC, Noto Sans SC, PingFang SC, Helvetica Neue, Arial, sans-serif</FontFamily>
-  <x:Double x:Key="TodoMarkerOffsetY">2</x:Double>
+  <x:Double x:Key="TodoMarkerOffsetY">1</x:Double>
   <!-- Paints nothing visible but keeps a surface hit-testable, for drag
        regions such as the title bar and pane resize handles. -->
   <SolidColorBrush x:Key="HitTestTransparentBrush" Color="#01000000" />

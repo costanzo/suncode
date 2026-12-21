@@ -12,6 +12,8 @@ internal static class TestEnvironment
             Path.GetTempPath(),
             "suncode-desktop-tests",
             Environment.ProcessId.ToString(CultureInfo.InvariantCulture));
-        Environment.SetEnvironmentVariable("SUNCODE_DATA_DIRECTORY", directory);
+        // The embedded Rust SDK ignores SUNCODE_* overrides and resolves its lock under HOME.
+        Environment.SetEnvironmentVariable("HOME", directory);
+        Environment.SetEnvironmentVariable("SUNCODE_DATA_DIRECTORY", Path.Combine(directory, ".suncode"));
     }
 }

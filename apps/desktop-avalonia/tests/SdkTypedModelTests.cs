@@ -361,10 +361,13 @@ public sealed class SdkTypedModelTests
     }
 
     [Fact]
-    public void Deserializes_conversation_turn_changed_paths_and_tolerates_older_snapshots()
+    public void Deserializes_conversation_turn_changes_and_tolerates_older_snapshots()
     {
         const string currentJson = """
-            {"turnId":"turn-1","state":"completed","createdAt":"created","startedAt":null,"completedAt":null,"messages":[],"toolUses":[],"todos":[],"changedPaths":["src/main.rs","README.md"]}
+            {"turnId":"turn-1","state":"completed","createdAt":"created","startedAt":null,"completedAt":null,"messages":[],"toolUses":[],"todos":[],"changes":[
+              {"path":"src/main.rs","status":"modified","additions":3,"deletions":1,"binary":false},
+              {"path":"logo.png","status":"added","additions":0,"deletions":0,"binary":true}
+            ]}
             """;
         const string olderJson = """
             {"turnId":"turn-1","state":"completed","createdAt":"created","startedAt":null,"completedAt":null,"messages":[],"toolUses":[],"todos":[]}
@@ -374,13 +377,46 @@ public sealed class SdkTypedModelTests
         var older = JsonSerializer.Deserialize<SessionConversationTurn>(olderJson, Options);
 
         Assert.NotNull(current);
-        Assert.Equal(["src/main.rs", "README.md"], current.ChangedPaths);
+        Assert.NotNull(current.Changes);
+        Assert.Collection(current.Changes,
+            change => Assert.Equal(new TurnFileChange("src/main.rs", "modified", 3, 1, false), change),
+            change => Assert.Equal(new TurnFileChange("logo.png", "added", 0, 0, true), change));
         Assert.NotNull(older);
-        Assert.Null(older.ChangedPaths);
+        Assert.Null(older.Changes);
     }
 
     [Fact]
-    public void Deserializes_rust_camel_case_dependency_checkpoint_and_approval_fields()
+    public void Deserializes_turn_diff_files_hunks_and_line_numbers()
+    {
+        const string json = """
+            {"sessionId":"session-1","turnId":"turn-1","files":[
+              {"path":"src/main.rs","status":"modified","additions":1,"deletions":1,"binary":false,"hunks":[
+                {"oldStart":4,"oldLines":1,"newStart":4,"newLines":1,"lines":[
+                  {"kind":"deletion","text":"old","oldLine":4,"newLine":null},
+                  {"kind":"addition","text":"new","oldLine":null,"newLine":4}
+                ]}
+              ]}
+            ]}
+            """;
+        var diff = JsonSerializer.Deserialize<TurnDiff>(json, Options);
+
+        Assert.NotNull(diff);
+        Assert.Equal("session-1", diff.SessionId);
+        Assert.Equal("turn-1", diff.TurnId);
+        var file = Assert.Single(diff.Files);
+        Assert.Equal("src/main.rs", file.Path);
+        Assert.Equal("modified", file.Status);
+        Assert.Equal(1UL, file.Additions);
+        Assert.Equal(1UL, file.Deletions);
+        var hunk = Assert.Single(file.Hunks);
+        Assert.Equal((4, 1, 4, 1), (hunk.OldStart, hunk.OldLines, hunk.NewStart, hunk.NewLines));
+        Assert.Collection(hunk.Lines,
+            line => Assert.Equal(new TurnDiffLine("deletion", "old", 4, null), line),
+            line => Assert.Equal(new TurnDiffLine("addition", "new", null, 4), line));
+    }
+
+    [Fact]
+    public void Deserializes_rust_camel_case_dependency_and_approval_fields()
     {
         const string dependenciesJson = """
             {"projectId":"project-1","dependencies":[{"dependencyId":"dependency-1","projectId":"project-1","displayName":"Library","createdAt":"created"}]}
@@ -390,15 +426,6 @@ public sealed class SdkTypedModelTests
         Assert.NotNull(dependencies);
         Assert.Equal("project-1", dependencies.ProjectId);
         Assert.Equal("dependency-1", Assert.Single(dependencies.Dependencies).DependencyId);
-
-        const string checkpointJson = """
-            {"manifest":{"manifestId":"manifest-1","sessionId":"session-1","turnId":"turn-1","status":"available","createdAt":"created","updatedAt":"updated","expiresAt":"expires","restoredAt":null},"items":[{"checkpointId":"checkpoint-1","manifestId":"manifest-1","sessionId":"session-1","turnId":"turn-1","toolCallId":"tool-1","relativePath":"src/main.rs","status":"available","createdAt":"created","restoredAt":null,"invalidatedAt":null,"ordinal":0}]}
-            """;
-        var checkpoint = JsonSerializer.Deserialize<CheckpointDetails>(checkpointJson, Options);
-
-        Assert.NotNull(checkpoint);
-        Assert.Equal("manifest-1", checkpoint.Manifest.ManifestId);
-        Assert.Equal("src/main.rs", Assert.Single(checkpoint.Items).RelativePath);
 
         const string approvalJson = """
             {"approvalId":"approval-1","projectId":"project-1","sessionId":"session-1","turnId":"turn-1","toolCallId":"tool-1","operation":"write","arguments":{},"status":"pending","decision":null,"decisionSource":null,"createdAt":"created","updatedAt":"updated"}

@@ -13,7 +13,7 @@ pub(in crate::agent) fn attach_file_observation(
         return;
     }
     // A resumed already-succeeded mutation retains its original observation.
-    if result.get("file_observation").is_some() {
+    if call.name != "read" && result.get("file_observation").is_some() {
         return;
     }
     let Some(path) = result
@@ -43,7 +43,10 @@ pub(in crate::agent) fn attach_file_observation(
         }
     }
     let digest = if call.name == "read" {
-        result.get("source_sha256").or_else(|| result.get("sha256"))
+        result
+            .get("source_sha256")
+            .or_else(|| result.get("sha256"))
+            .filter(|_| result["content"].is_string())
     } else {
         result.get("sha256")
     };
@@ -60,7 +63,7 @@ pub(in crate::agent) fn attach_file_observation(
         };
         result["file_observation"] = json!({"kind": kind, "sha256": digest});
     } else {
-        // Invalidate an older full digest after a deletion or unbounded read.
+        // A deletion or a read without both text and a digest invalidates older observations.
         result["file_observation"] = json!({"kind": "unknown"});
     }
 }
@@ -74,19 +77,19 @@ fn previous_observation(messages: &[Message], path: &str) -> Option<Value> {
             continue;
         };
         // Ignore lookalike metadata supplied by MCP or other tools.
-        let trusted = messages[..index]
+        let Some(call) = messages[..index]
             .iter()
             .rev()
             .filter(|m| m.role == "assistant")
             .flat_map(|m| &m.tool_calls)
             .find(|call| call.call_id == id)
-            .is_some_and(|call| {
+            .filter(|call| {
                 call.toolset_name.is_none()
                     && matches!(call.name.as_str(), "read" | "write" | "edit" | "delete")
-            });
-        if !trusted {
+            })
+        else {
             continue;
-        }
+        };
         for part in &message.content {
             if part.kind != "text" {
                 continue;
@@ -95,6 +98,10 @@ fn previous_observation(messages: &[Message], path: &str) -> Option<Value> {
                 continue;
             };
             if value.get("path").and_then(Value::as_str) == Some(path) {
+                // Older histories could label an undecodable preview as a full read.
+                if call.name == "read" && !value["content"].is_string() {
+                    return None;
+                }
                 if let Some(observation) = value.get("file_observation") {
                     return observation
                         .get("sha256")
@@ -117,7 +124,7 @@ mod tests {
         record(
             &mut messages,
             call("read", "r"),
-            json!({"path":"a.txt","source_sha256":"original","offset":1,"limit":null,"truncated":false}),
+            json!({"path":"a.txt","content":"original","source_sha256":"original","offset":1,"limit":null,"truncated":false}),
         );
         let messages: Vec<Message> =
             serde_json::from_str(&serde_json::to_string(&messages).unwrap()).unwrap();
@@ -150,12 +157,38 @@ mod tests {
         messages.push(tool);
     }
     #[test]
+    fn file_observations_distinguish_empty_text_from_missing_content_in_history() {
+        let mut messages = Vec::new();
+        let mut read =
+            json!({"path":"a.txt","source_sha256":"one","offset":1,"limit":null,"truncated":false});
+        attach_file_observation(&[], &call("read", "r"), &mut read);
+        assert_eq!(read["file_observation"], json!({"kind":"unknown"}));
+
+        read["content"] = json!("");
+        record(&mut messages, call("read", "r"), read);
+        let mut edit = json!({"path":"a.txt","source_sha256":"one","sha256":"edited"});
+        attach_file_observation(&messages, &call("edit", "e"), &mut edit);
+        assert_eq!(
+            edit["read_state"]["previous_observation"]["kind"],
+            "full_read"
+        );
+
+        // Simulate a persisted result from before the decoding check.
+        messages[1].content[0].text = json!({
+            "path":"a.txt","file_observation":{"kind":"full_read","sha256":"one"}
+        })
+        .to_string();
+        let mut edit = json!({"path":"a.txt","source_sha256":"one","sha256":"edited"});
+        attach_file_observation(&messages, &call("edit", "e"), &mut edit);
+        assert_eq!(edit["read_state"]["status"], "unknown");
+    }
+    #[test]
     fn file_observations_track_partial_reads_changes_mutations_and_unknowns() {
         let mut messages = Vec::new();
         record(
             &mut messages,
             call("read", "r"),
-            json!({"path":"a.txt","source_sha256":"one","offset":2,"limit":1,"truncated":false}),
+            json!({"path":"a.txt","content":"line two","source_sha256":"one","offset":2,"limit":1,"truncated":false}),
         );
         let mut edit = json!({"path":"a.txt","source_sha256":"external","sha256":"edited"});
         attach_file_observation(&messages, &call("edit", "e"), &mut edit);
@@ -194,7 +227,7 @@ mod tests {
         record(
             &mut messages,
             call("read", "r"),
-            json!({"path":"b.txt","source_sha256":"real"}),
+            json!({"path":"b.txt","content":"other","source_sha256":"real"}),
         );
         edit.as_object_mut().unwrap().remove("file_observation");
         attach_file_observation(&messages, &call("edit", "e"), &mut edit);
