@@ -37,6 +37,9 @@ public sealed class SCModal : ContentControl
     public static readonly StyledProperty<bool> PrimaryEnabledProperty =
         AvaloniaProperty.Register<SCModal, bool>(nameof(PrimaryEnabled), true);
 
+    public static readonly StyledProperty<Control?> AdditionalActionProperty =
+        AvaloniaProperty.Register<SCModal, Control?>(nameof(AdditionalAction));
+
     public static readonly StyledProperty<bool> PrimaryIsDangerProperty =
         AvaloniaProperty.Register<SCModal, bool>(nameof(PrimaryIsDanger));
 
@@ -105,6 +108,12 @@ public sealed class SCModal : ContentControl
     {
         get => GetValue(PrimaryEnabledProperty);
         set => SetValue(PrimaryEnabledProperty, value);
+    }
+
+    public Control? AdditionalAction
+    {
+        get => GetValue(AdditionalActionProperty);
+        set => SetValue(AdditionalActionProperty, value);
     }
 
     public bool PrimaryIsDanger

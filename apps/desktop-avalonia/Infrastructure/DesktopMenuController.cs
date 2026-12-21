@@ -411,13 +411,16 @@ internal sealed class DesktopMenuController
         {
             var choices = new NativeMenu();
             var barChoices = BarItem();
-            barChoices.Header = provider.First().ProviderLabel;
+            var label = provider.First().ProviderLabel;
+            if (!provider.Any(model => model.Configured))
+                label += " · " + LocalizationService.GetString("LocApiKeyRequired", "API key required");
+            barChoices.Header = label;
             FindBarMenu(menu).Items.Add(barChoices);
             _barMenus[choices] = barChoices;
             foreach (var model in provider)
-                DynamicAction(choices, model.Display, () => Model!.SelectedModel = model,
+                DynamicAction(choices, model.Display, () => Model!.SelectComposerModel(model),
                     () => ProjectReady && Model?.CanChooseModel == true && Model.Models.Contains(model), Model?.SelectedModel?.Id == model.Id);
-            menu.Items.Add(new NativeMenuItem { Header = provider.First().ProviderLabel, Menu = choices });
+            menu.Items.Add(new NativeMenuItem { Header = label, Menu = choices });
         }
         if (menu.Items.Count == 0) Empty(menu, "NoModels", "No Models Available");
     }

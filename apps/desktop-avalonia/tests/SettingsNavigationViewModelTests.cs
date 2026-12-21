@@ -37,6 +37,18 @@ public sealed class SettingsNavigationViewModelTests
     }
 
     [Fact]
+    public void CredentialShortcutExpandsAndSelectsTheRequestedProvider()
+    {
+        var (navigation, _, saved) = Create();
+        navigation.Restore(new UiSettingsState { Page = "network" });
+        navigation.OpenProviderSettings("zhipu");
+        Assert.True(navigation.ProvidersExpanded);
+        Assert.Equal(SettingsPage.Providers, navigation.SelectedPage);
+        Assert.Equal("zhipu", navigation.SelectedProviderId);
+        Assert.Equal("zhipu", saved[^1].ProviderId);
+    }
+
+    [Fact]
     public void ProvidersEntryShowsOverviewAndTogglesExpansion()
     {
         var (navigation, _, _) = Create();

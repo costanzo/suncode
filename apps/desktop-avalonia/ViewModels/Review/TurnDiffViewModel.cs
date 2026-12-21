@@ -77,7 +77,7 @@ public sealed class TurnDiffViewModel : ObservableObject
     public bool HasDiffLines => State == "ready" && DiffLines.Count > 0;
     public bool ShowDiffEmpty => !HasDiffLines;
     public bool ShowDiffStats => State == "ready" && SelectedFile is { Binary: false };
-    public string FileCountText => $"{Files.Count} {(Files.Count == 1 ? "file" : "files")}";
+    public string FileCountText => ChangePath.FileCount(Files.Count);
     public string SelectedPath => SelectedFile?.Path ?? "No file selected";
     public string SelectedAdditionsText => SelectedFile is { } file ? $"+{file.Additions}" : string.Empty;
     public string SelectedDeletionsText => SelectedFile is { } file ? $"-{file.Deletions}" : string.Empty;
@@ -118,7 +118,10 @@ public sealed class TurnDiffViewModel : ObservableObject
             _diffs = diff.Files.ToDictionary(file => file.Path, StringComparer.Ordinal);
             Files.Clear();
             foreach (var file in diff.Files)
-                Files.Add(new TurnChangeItem(file.Path, file.Status, file.Additions, file.Deletions, file.Binary));
+                Files.Add(new TurnChangeItem(file.Path, file.Status, file.Additions, file.Deletions, file.Binary)
+                {
+                    ShortPath = ChangePath.Display(file.Path, _diffs.Keys)
+                });
             OnPropertyChanged(nameof(FileCountText));
             State = "ready";
             var selected = Files.FirstOrDefault(file => file.Path == selectedPath) ?? Files.FirstOrDefault();

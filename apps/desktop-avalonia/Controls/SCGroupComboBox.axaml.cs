@@ -62,6 +62,13 @@ public sealed partial class SCGroupComboBox : UserControl
         SyncMenuItems();
     }
 
+    public void OpenMenu()
+    {
+        if (!IsEffectivelyEnabled || _activeGroup is null) return;
+        GroupedButton.Focus();
+        GroupedButton.Flyout?.ShowAt(GroupedButton);
+    }
+
     private void SetDropDownOpen(bool isOpen)
     {
         if (DropDownChevron is null) return;

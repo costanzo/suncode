@@ -17,14 +17,14 @@
       <Setter Property="FontSize" Value="11" />
     </Style>
     <Style Selector="TextBlock.option-label">
-      <Setter Property="FontSize" Value="10" />
+      <Setter Property="FontSize" Value="12" />
     </Style>
     <Style Selector="TextBlock.option-description">
-      <Setter Property="FontSize" Value="9" />
+      <Setter Property="FontSize" Value="11" />
       <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
     </Style>
     <Style Selector="TextBox.question-custom">
-      <Setter Property="FontSize" Value="10" />
+      <Setter Property="FontSize" Value="12" />
       <Setter Property="MinHeight" Value="34" />
       <Setter Property="Padding" Value="9,7" />
       <Setter Property="CornerRadius" Value="6" />

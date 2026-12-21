@@ -55,10 +55,19 @@ internal sealed class GitService(Func<IEnumerable<string>>? candidates = null) :
         var context = await OpenAsync(runner, projectRoot, deadline.Token);
         var snapshot = await ReadStatusAsync(runner, context, deadline.Token);
         var files = snapshot.Files.Take(MaxFiles).ToList();
-        var stats = await DiffCommandAsync(runner, context, "all", [context.Prefix.Length == 0 ? "." : context.Prefix],
-            true, deadline.Token);
-        RequireComplete(stats);
-        var numbers = GitOutputParser.Numstat(stats.Output);
+        async Task<Dictionary<string, GitOutputParser.Numbers>> ReadStatsAsync(string scope)
+        {
+            var output = await DiffCommandAsync(runner, context, scope,
+                [context.Prefix.Length == 0 ? "." : context.Prefix], true, deadline.Token);
+            RequireComplete(output);
+            return GitOutputParser.Numstat(output.Output);
+        }
+
+        var numbers = await ReadStatsAsync("all");
+        // Use two bounded reads for the whole project, never one process per changed row.
+        var mixed = files.Any(file => file.Staged && file.Unstaged);
+        var staged = mixed ? await ReadStatsAsync("staged") : null;
+        var unstaged = mixed ? await ReadStatsAsync("unstaged") : null;
         var truncated = snapshot.Files.Count > MaxFiles;
         for (var index = 0; index < files.Count; index++)
         {
@@ -69,8 +78,20 @@ internal sealed class GitService(Func<IEnumerable<string>>? candidates = null) :
                 files[index] = file with { Additions = diff.Additions, Deletions = diff.Deletions, Binary = diff.Binary };
                 truncated |= diff.Truncated;
             }
-            else if (numbers.TryGetValue(context.Prefix + file.Path, out var number))
-                files[index] = file with { Additions = number.Additions, Deletions = number.Deletions, Binary = number.Binary };
+            else
+            {
+                var path = context.Prefix + file.Path;
+                numbers.TryGetValue(path, out var net);
+                files[index] = file with
+                {
+                    Additions = net?.Additions ?? 0,
+                    Deletions = net?.Deletions ?? 0,
+                    Binary = net?.Binary ?? false,
+                    StagedStats = staged?.GetValueOrDefault(path),
+                    // DiffAsync falls back to HEAD for unresolved worktree conflicts.
+                    UnstagedStats = file.Conflicted ? net : unstaged?.GetValueOrDefault(path)
+                };
+            }
         }
         // A bounded list has bounded totals too; the UI marks this snapshot as limited.
         return new(snapshot.Branch, files, snapshot.Files.Count, files.Sum(file => file.Additions),

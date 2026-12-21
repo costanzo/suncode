@@ -15,12 +15,14 @@ public sealed partial class ToolActivityViewer : UserControl
 {
     private bool _followingOutput = true;
     private bool _scrollingOutput;
+    private readonly DispatcherTimer _copyFeedbackTimer = new() { Interval = TimeSpan.FromMilliseconds(1800) };
     private ToolActivityItem? _observedTool;
     private ToolActivityViewModel? _observedViewModel;
 
     public ToolActivityViewer()
     {
         InitializeComponent();
+        _copyFeedbackTimer.Tick += (_, _) => ClearCopyFeedback();
         OutputScroller.ScrollChanged += OutputScrollChanged;
         DataContextChanged += (_, _) => ObserveViewModel();
     }
@@ -35,6 +37,7 @@ public sealed partial class ToolActivityViewer : UserControl
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
+        ClearCopyFeedback();
         if (_observedViewModel is not null)
         {
             _observedViewModel.PropertyChanged -= ViewModelPropertyChanged;
@@ -100,6 +103,7 @@ public sealed partial class ToolActivityViewer : UserControl
 
     private void ObserveSelectedTool()
     {
+        if (!ReferenceEquals(_observedTool, _observedViewModel?.SelectedTool)) ClearCopyFeedback();
         if (_observedTool is not null) _observedTool.PropertyChanged -= ToolPropertyChanged;
         _observedTool = _observedViewModel?.SelectedTool;
         if (_observedTool is not null) _observedTool.PropertyChanged += ToolPropertyChanged;
@@ -133,26 +137,33 @@ public sealed partial class ToolActivityViewer : UserControl
 
     private async void CopyToolActivity(object? sender, RoutedEventArgs e)
     {
-        if (TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard || ViewModel.ToolActivity.SelectedTool is not { } tool) return;
-        await clipboard.SetTextAsync(string.Join(Environment.NewLine, new[]
+        var activity = _observedViewModel;
+        if (activity?.SelectedTool is not { } tool || activity.SelectedDetails() is not { } details) return;
+        ClearCopyFeedback();
+        var copied = false;
+        try
         {
-            ViewModel.ToolActivity.SelectedTitle,
-            tool.DisplayName,
-            $"State: {tool.StateText}",
-            $"Tool call: {tool.ToolCallId}",
-            "",
-            "Request",
-            tool.Request,
-            "",
-            "Live output",
-            tool.Output,
-            "",
-            "Result",
-            tool.Result,
-            "",
-            "Error",
-            tool.ErrorText,
-        }));
+            if (TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
+            {
+                await clipboard.SetTextAsync(details);
+                copied = true;
+            }
+        }
+        catch (Exception)
+        {
+            // Clipboard access can be denied. Show the error without logging tool payloads.
+        }
+        if (!ReferenceEquals(activity, _observedViewModel) || !ReferenceEquals(tool, activity.SelectedTool)) return;
+        ToolCopySuccess.IsVisible = copied;
+        ToolCopyFailure.IsVisible = !copied;
+        _copyFeedbackTimer.Start();
+    }
+
+    private void ClearCopyFeedback()
+    {
+        _copyFeedbackTimer.Stop();
+        ToolCopySuccess.IsVisible = false;
+        ToolCopyFailure.IsVisible = false;
     }
 
     private void CloseToolActivity(object? sender, RoutedEventArgs e) => ViewModel.Layout.ToolActivityVisible = false;

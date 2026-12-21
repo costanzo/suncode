@@ -54,11 +54,14 @@
     <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Background="{DynamicResource SurfaceRaisedBrush}">
       <Grid Margin="12,0" ColumnDefinitions="Auto,*,Auto,12,Auto">
         <TextBlock Text="{DynamicResource LocTurnChanges}" FontSize="11" VerticalAlignment="Center" IsVisible="{Binding !IsGitComparison}" />
-        <StackPanel x:Name="GitRangeSelector" Orientation="Horizontal" VerticalAlignment="Center" IsVisible="{Binding IsGitComparison}">
-          <ToggleButton Classes="scope" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Content="{DynamicResource LocAll}" IsChecked="{Binding ScopeAll, Mode=OneWay}" Click="AllClicked" />
-          <ToggleButton Classes="scope" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Content="{DynamicResource LocStaged}" IsChecked="{Binding ScopeStaged, Mode=OneWay}" Click="StagedClicked" />
-          <ToggleButton Classes="scope" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Content="{DynamicResource LocUnstaged}" IsChecked="{Binding ScopeUnstaged, Mode=OneWay}" Click="UnstagedClicked" />
-        </StackPanel>
+        <Border IsVisible="{Binding IsGitComparison}" Padding="2" Height="32" CornerRadius="6"
+                Background="{DynamicResource FieldBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
+          <StackPanel x:Name="GitRangeSelector" Orientation="Horizontal" VerticalAlignment="Center" IsVisible="{Binding IsGitComparison}">
+            <ToggleButton Classes="scope" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Content="{DynamicResource LocAll}" IsChecked="{Binding ScopeAll, Mode=OneWay}" Click="AllClicked" />
+            <ToggleButton Classes="scope" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Content="{DynamicResource LocStaged}" IsChecked="{Binding ScopeStaged, Mode=OneWay}" Click="StagedClicked" />
+            <ToggleButton Classes="scope" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Content="{DynamicResource LocUnstaged}" IsChecked="{Binding ScopeUnstaged, Mode=OneWay}" Click="UnstagedClicked" />
+          </StackPanel>
+        </Border>
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" IsVisible="{Binding IsGitComparison}">
           <svg:Svg Width="14" Height="14" Path="/Assets/icons/git-branch.svg" Css="{DynamicResource IconSvgCss}" />
           <TextBlock Text="{Binding Branch}" Classes="mono" FontSize="11" MaxWidth="200" TextTrimming="CharacterEllipsis" />
@@ -98,7 +101,7 @@
       <Grid Grid.Column="2" RowDefinitions="36,Auto,Auto,*">
         <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1">
           <Grid x:Name="FileToolbar" Margin="12,0" ColumnDefinitions="*,Auto,8,Auto,12,Auto,Auto,Auto" VerticalAlignment="Center">
-            <TextBlock Text="{Binding SelectedPath}" Classes="mono" FontSize="11" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding SelectedPath}" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding SelectedPath}" Classes="mono" FontSize="11" TextTrimming="LeadingCharacterEllipsis" ToolTip.Tip="{Binding SelectedPath}" VerticalAlignment="Center" />
             <TextBlock Grid.Column="1" Text="{Binding AdditionsText}" Classes="mono" FontSize="11" Foreground="{DynamicResource DiffReviewerAddedBrush}" IsVisible="{Binding ShowStats}" VerticalAlignment="Center" />
             <TextBlock Grid.Column="3" Text="{Binding DeletionsText}" Classes="mono" FontSize="11" Foreground="{DynamicResource DangerBrush}" IsVisible="{Binding ShowStats}" VerticalAlignment="Center" />
             <Button Grid.Column="5" x:Name="PreviousButton" Classes="icon diff-action" Click="PreviousClicked" IsEnabled="{Binding CanPrevious}" ToolTip.Tip="{DynamicResource LocDiffPrevious}" AutomationProperties.Name="{DynamicResource LocDiffPrevious}"><svg:Svg Path="/Assets/icons/arrow-up.svg" Css="{DynamicResource IconSvgCss}" /></Button>

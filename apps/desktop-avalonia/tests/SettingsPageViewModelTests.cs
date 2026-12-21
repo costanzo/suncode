@@ -10,6 +10,56 @@ namespace SunCode.Desktop.Tests;
 public sealed class SettingsPageViewModelTests
 {
     [Fact]
+    public async Task ToolCallLimitMatchesTheRuntimeAndRequiresAProjectAndAnEdit()
+    {
+        using var model = new DesktopViewModel();
+        await model.LoadProjectToolCallLimitAsync();
+        var defaults = new DefaultsSettingsViewModel(model);
+        Assert.False(defaults.SaveToolCallLimitCommand.CanExecute(null));
+        defaults.Load();
+        Assert.False(defaults.CanEditToolCallLimit);
+        Assert.Equal(64m, defaults.ToolCallLimit);
+        model.SetSelectedProjectForTests(new SunCode.Desktop.Models.ProjectItem("sample", "Sample", "/sample"));
+        defaults.Load();
+        Assert.True(defaults.CanEditToolCallLimit);
+        Assert.False(defaults.SaveToolCallLimitCommand.CanExecute(null));
+        foreach (var invalid in new decimal?[] { null, 0, 1.5m, 257, 640, decimal.MaxValue })
+        {
+            defaults.ToolCallLimit = invalid;
+            Assert.True(defaults.ToolCallLimitInvalid);
+            Assert.False(defaults.SaveToolCallLimitCommand.CanExecute(null));
+        }
+        foreach (var valid in new decimal[] { 1, 256 })
+        {
+            defaults.ToolCallLimit = valid;
+            Assert.False(defaults.ToolCallLimitInvalid);
+            Assert.True(defaults.SaveToolCallLimitCommand.CanExecute(null));
+        }
+    }
+
+    [Fact]
+    public void DefaultsRefreshesMissingCredentialStatusWithoutChangingTheSessionModel()
+    {
+        using var desktop = new DesktopViewModel();
+        var selected = new ModelItem("model", "provider", "Example", "not_configured", true);
+        desktop.Models.Add(selected);
+        desktop.SelectedModel = selected;
+        var defaults = new DefaultsSettingsViewModel(desktop);
+        defaults.Load();
+        Assert.True(defaults.NeedsCredential);
+        Assert.Same(selected, defaults.MissingCredentialModel);
+        Assert.Contains(selected.ProviderLabel, defaults.CredentialHint);
+        Assert.NotNull(Assert.Single(defaults.ModelOptions).SecondaryText);
+
+        desktop.Models[0] = selected with { Availability = "configured" };
+        defaults.RefreshModelOptions();
+        Assert.False(defaults.NeedsCredential);
+        Assert.Null(Assert.Single(defaults.ModelOptions).SecondaryText);
+        Assert.Same(desktop.Models[0], defaults.SelectedModel?.Value);
+        Assert.Same(selected, desktop.SelectedModel);
+    }
+
+    [Fact]
     public void LoggingSaveIsEnabledOnlyWhileEditsDifferFromSavedValues()
     {
         var logging = new LoggingSettingsViewModel(new FakeViewModelHost(), Settings());

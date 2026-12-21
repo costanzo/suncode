@@ -53,7 +53,7 @@ public sealed partial class DesktopViewModel : ObservableObject, IDisposable
         var sessionStates = result.SessionStates;
         Sessions.Clear();
         ArchivedSessions.Clear();
-        foreach (var item in result.Sessions)
+        foreach (var item in result.Sessions.OrderByDescending(session => !string.IsNullOrWhiteSpace(session.PinAt)))
         {
             var sessionId = item.SessionId;
             var projected = new SessionItem(
@@ -210,24 +210,31 @@ public sealed partial class DesktopViewModel : ObservableObject, IDisposable
         DiagnosticLog.Configure(AppSettings.LogLevel, AppSettings.LogDirectory, AppSettings.LogMaxBytes, AppSettings.LogRetention);
         Network.Apply(snapshot);
 
-        foreach (var item in settings)
-        {
-            var key = item.Key;
-            if (item.Value.ValueKind != JsonValueKind.String) continue;
-            var value = item.Value.GetString() ?? string.Empty;
-            if (key == "default_model") SelectedModel = Models.FirstOrDefault(model => model.Id == value) ?? SelectedModel;
-        }
+        var defaultId = snapshot.String("default_model", string.Empty);
+        SelectedModel = Models.FirstOrDefault(model => model.Id == defaultId) ?? SelectedModel;
+        DefaultModelId = SelectedModel?.Id;
     }
 
     // Localized item text is computed on read; re-raise it after the shared locale changes.
     private void OnAppLanguageChanged(string locale)
     {
         RefreshProviderRetryStatus();
+        OnPropertyChanged(nameof(ComposerCharacterCount));
+        OnPropertyChanged(nameof(ComposerCredentialHint));
+        OnPropertyChanged(nameof(ComposerSendLabel));
+        OnPropertyChanged(nameof(ComposerSubmitLabel));
+        OnPropertyChanged(nameof(QueueCollapseLabel));
+        foreach (var item in QueuedInputs) item.OnPropertyChanged(string.Empty);
         foreach (var item in LanguageServers.Servers) item.OnPropertyChanged(string.Empty);
         foreach (var item in Mcp.Servers) item.OnPropertyChanged(string.Empty);
         foreach (var item in Messages) item.OnPropertyChanged(string.Empty);
         Remote.RefreshLocalizedText();
-        OnPropertyChanged(nameof(ReviewStatusText));
+        NotifyReviewPresentationChanged();
+        OnPropertyChanged(nameof(PendingApproval));
+        OnPropertyChanged(nameof(ChildPendingApproval));
+        OnPropertyChanged(nameof(TurnChangeFileCountText));
+        ContextUsage.OnPropertyChanged(nameof(ContextUsage.Text));
+        PendingQuestion?.OnPropertyChanged(nameof(PendingQuestionItem.AnsweredText));
         OnPropertyChanged(nameof(ReviewFailure));
         ProviderTrace.RefreshLocalizedText();
     }
@@ -298,7 +305,6 @@ public sealed partial class DesktopViewModel : ObservableObject, IDisposable
         SyncActiveToolRow();
         Activities.ReplaceAll(projection.Activities);
         SetTurnChanges(projection.TurnChangesTurnId, projection.TurnChanges);
-        NotifyReviewPresentationChanged();
         CurrentTodos.ReplaceAll(projection.CurrentTodos);
         PendingApproval = projection.PendingApproval;
         PendingQuestion = projection.PendingQuestion;
@@ -307,15 +313,14 @@ public sealed partial class DesktopViewModel : ObservableObject, IDisposable
         LastTurnId = projection.ToolActivityTurns.LastOrDefault()?.TurnId ?? string.Empty;
         _latestProviderCall = null;
         if (!HasFailedTurn) ReviewFailure = null;
-        else if (ReviewFailure?.TurnId != LastTurnId) ReviewFailure = new(LastTurnId, string.Empty, string.Empty);
+        else if (ReviewFailure?.TurnId != LastTurnId) SetReviewFailure(LastTurnId, null);
+        NotifyReviewPresentationChanged();
         var activeActivityTurn = ToolActivity.Turns.LastOrDefault(item => item.TurnId == projection.ActiveTurnId);
         UpdateActiveTurnTiming(projection.ActiveTurnId, activeActivityTurn?.StartedAt);
         OnPropertyChanged(nameof(HasMessages));
         NotifyAssistantStreamingChanged();
         OnPropertyChanged(nameof(HasActivities));
         OnPropertyChanged(nameof(HasCurrentTodos));
-        OnPropertyChanged(nameof(IsReviewTodosVisible));
-        OnPropertyChanged(nameof(LatestActivityText));
     }
 
     public async Task<bool> LoadOlderMessagesAsync()

@@ -24,6 +24,7 @@ internal sealed class BrowserComponentService
     private string? _invalidDirectory;
     private bool _closed;
     internal string Source { get; private set; } = "official";
+    internal BrowserComponentPackage? Package => _package;
     internal bool Busy { get { lock (_gate) return _operation is { IsCompleted: false }; } }
     internal bool UninstallPending => File.Exists(Path.Combine(_root, UninstallMarker));
     internal bool HasInstallation

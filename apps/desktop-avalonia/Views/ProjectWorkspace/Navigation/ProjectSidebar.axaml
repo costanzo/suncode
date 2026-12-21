@@ -31,12 +31,16 @@
                   <svg:Svg Grid.Column="0" Width="13" Height="13" HorizontalAlignment="Center" VerticalAlignment="Center" Path="/Assets/icons/pin.svg" Css="{DynamicResource AccentSvgCss}" IsVisible="{Binding IsPinned}" />
                   <Button Grid.Column="1" Classes="quiet" Padding="4,4,10,4" HorizontalContentAlignment="Stretch">
                     <StackPanel Spacing="2">
-                      <TextBlock Text="{Binding DisplayTitle}" FontSize="12" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Text="{Binding DisplayTitle}" ToolTip.Tip="{Binding DisplayTitle}" FontSize="12" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
                       <TextBlock Text="{Binding RelativeActivity}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
                     </StackPanel>
                   </Button>
                   <Grid Grid.Column="2" ToolTip.Tip="{Binding AgentStateLabel}" AutomationProperties.Name="{Binding AgentStateLabel}" IsVisible="{Binding HasAgentState}">
-                    <controls:SCStatusDot Status="{Binding AgentState}" />
+                    <controls:SCStatusDot Status="{Binding AgentState}" IsVisible="{Binding IsRunning}" />
+                    <svg:Svg Width="14" Height="14" Path="/Assets/icons/lock.svg" Css="{DynamicResource WarningSvgCss}" IsVisible="{Binding IsWaitingForApproval}" />
+                    <svg:Svg Width="14" Height="14" Path="/Assets/icons/message.svg" Css="{DynamicResource WarningSvgCss}" IsVisible="{Binding IsWaitingForAnswer}" />
+                    <svg:Svg Width="14" Height="14" Path="/Assets/icons/warning.svg" Css="{DynamicResource DangerSvgCss}" IsVisible="{Binding IsFailed}" />
+                    <Border Width="7" Height="7" CornerRadius="1" Background="{DynamicResource TextMutedBrush}" IsVisible="{Binding IsStopped}" />
                   </Grid>
                   <Button Grid.Column="3" Classes="quiet session-actions-trigger" Width="28" Padding="6" ToolTip.Tip="{DynamicResource LocSessionActions}" AutomationProperties.Name="{Binding DisplayTitle, StringFormat=Actions for {0}}">
                     <Button.Flyout>
@@ -96,7 +100,7 @@
                     <Grid Height="48" ColumnDefinitions="18,*,Auto,28">
                       <Button Grid.Column="1" Classes="quiet" Padding="4,4,10,4" HorizontalContentAlignment="Stretch" CommandParameter="{Binding}" Click="SelectArchivedSession">
                         <StackPanel Spacing="2">
-                          <TextBlock Text="{Binding DisplayTitle}" FontSize="12" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Text="{Binding DisplayTitle}" ToolTip.Tip="{Binding DisplayTitle}" FontSize="12" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
                           <TextBlock Text="{Binding RelativeActivity}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
                         </StackPanel>
                       </Button>

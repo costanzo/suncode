@@ -32,12 +32,41 @@ public sealed class ToolActivityViewModelTests
         var tool = Assert.Single(turn.Tools);
         Assert.Same(tool, viewModel.SelectedTool);
         Assert.Same(turn, viewModel.SelectedTurn);
-        Assert.Equal("1 turn · 1 calls", viewModel.Summary);
+        Assert.Equal("1 turn · 1 call", viewModel.Summary);
 
         viewModel.Upsert(turn, "call-1", "read_file", "running", "{}", string.Empty, "partial", string.Empty);
         Assert.Same(tool, Assert.Single(turn.Tools));
         Assert.Equal("running", tool.State);
         Assert.Equal("partial", tool.Output);
+    }
+
+    [Fact]
+    public void CopyUsesOnlyTheSelectedCallAndItsLatestAvailableSections()
+    {
+        var model = new ToolActivityViewModel();
+        Assert.Null(model.SelectedDetails());
+        Assert.Equal("0 turns", model.Summary);
+        var turn = model.EnsureTurn("turn");
+        model.Upsert(turn, "first", "read", "succeeded", "private first request", "", "", "");
+        model.Upsert(turn, "second", "bash", "failed", "run tests", "exit code 1", "partial output", "scope_denied");
+        Assert.True(model.TrySelect("turn", "second"));
+        Assert.Equal("Turn 1 · Call 2 of 2", model.SelectedTitle);
+        var details = Assert.IsType<string>(model.SelectedDetails());
+        Assert.Contains(model.SelectedTitle, details);
+        Assert.Contains(model.SelectedTool!.DisplayName, details);
+        Assert.Contains(model.SelectedTool.Name, details);
+        Assert.Contains(model.SelectedTool.StateText, details);
+        Assert.Contains("second", details);
+        Assert.Contains("run tests", details);
+        Assert.Contains("partial output", details);
+        Assert.Contains("exit code 1", details);
+        Assert.Contains(model.SelectedTool.ErrorText, details);
+        Assert.DoesNotContain("private first request", details);
+        Assert.True(model.TrySelect("turn", "first"));
+        var first = Assert.IsType<string>(model.SelectedDetails());
+        Assert.DoesNotContain("Live output", first);
+        Assert.DoesNotContain("Error", first);
+        Assert.DoesNotContain("Result", first);
     }
 
     [Fact]

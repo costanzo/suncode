@@ -304,16 +304,16 @@ public sealed partial class DesktopViewModel : ObservableObject, IDisposable
                 LogSession(operationId, sessionId, $"session_control.discard reason=stale current={DescribeSessionContext()}");
                 return;
             }
-            await LoadSessionImagesAsync(sessionId, loadVersion);
-            if (!IsCurrentSessionLoad(sessionId, loadVersion))
-            {
-                LogSession(operationId, sessionId, $"images.discard reason=stale current={DescribeSessionContext()}");
-                return;
-            }
             await LoadQueuedInputsAsync(sessionId, loadVersion);
             if (!IsCurrentSessionLoad(sessionId, loadVersion))
             {
                 LogSession(operationId, sessionId, $"queued_inputs.discard reason=stale current={DescribeSessionContext()}");
+                return;
+            }
+            await LoadSessionImagesAsync(sessionId, loadVersion);
+            if (!IsCurrentSessionLoad(sessionId, loadVersion))
+            {
+                LogSession(operationId, sessionId, $"images.discard reason=stale current={DescribeSessionContext()}");
                 return;
             }
             await ProviderTrace.RefreshAsync(sessionId, loadVersion);
@@ -392,8 +392,7 @@ public sealed partial class DesktopViewModel : ObservableObject, IDisposable
     public async Task SubmitTurnAsync()
     {
         var text = ComposerText.Trim();
-        if (!EnsureSdk() || SelectedSession is null || SelectedModel?.Configured != true) return;
-        if (text.Length == 0 && ComposerAttachments.Count == 0) return;
+        if (!CanSubmit || !EnsureSdk() || SelectedSession is null || SelectedModel is null) return;
         var submittedModelId = SelectedModel.Id;
         var submittedReasoningEffort = SelectedReasoningEffort;
         var submittedSessionId = SelectedSession.SessionId;
@@ -422,7 +421,7 @@ public sealed partial class DesktopViewModel : ObservableObject, IDisposable
                 "awaiting_approval" => "Turn is awaiting approval",
                 _ => "Turn submitted"
             };
-            if (submissionStatus != "queued" && SelectedSession is { } session)
+            if (submissionStatus != "queued" && SelectedSession is { } session && session.SessionId == submittedSessionId)
             {
                 var updated = session with
                 {
@@ -455,19 +454,32 @@ public sealed partial class DesktopViewModel : ObservableObject, IDisposable
         }
     }
 
+    private long _queueLoadVersion;
+
+    private void ClearQueuedInputs()
+    {
+        foreach (var queued in QueuedInputs) queued.Dispose();
+        QueuedInputs.Clear();
+    }
+
     public async Task LoadQueuedInputsAsync(string? requestedSessionId = null, long? loadVersion = null)
     {
         if (_sdk is null || SelectedSession is null) return;
         var sessionId = requestedSessionId ?? SelectedSession.SessionId;
-        var messages = await _sdk.GetQueuedMessagesAsync(sessionId);
         if (!IsSessionContextCurrent(sessionId, loadVersion)) return;
-        foreach (var queued in QueuedInputs) queued.Dispose();
-        QueuedInputs.Clear();
+        // A queue event and a button action can refresh the same rows concurrently.
+        // Only the newest read may replace the visible list.
+        var version = ++_queueLoadVersion;
+        var messages = await _sdk.GetQueuedMessagesAsync(sessionId);
+        if (version != _queueLoadVersion || !IsSessionContextCurrent(sessionId, loadVersion)) return;
+        var expanded = QueuedInputs.Where(row => row.IsExpanded).Select(row => row.QueuedId).ToHashSet(StringComparer.Ordinal);
+        ClearQueuedInputs();
         foreach (var item in messages)
         {
             QueuedInputs.Add(new QueuedInputItem
             {
                 QueuedId = item.QueuedId,
+                IsExpanded = expanded.Contains(item.QueuedId),
                 Position = item.Position,
                 Mode = item.Mode,
                 Text = item.Input,
@@ -483,11 +495,12 @@ public sealed partial class DesktopViewModel : ObservableObject, IDisposable
 
     public async Task SteerQueuedInputAsync(QueuedInputItem item)
     {
-        if (!EnsureSdk() || SelectedSession is null) return;
+        if (!item.CanSteer || !IsTurnActive || !EnsureSdk() || SelectedSession is null) return;
+        var sessionId = SelectedSession.SessionId;
         await RunAsync(async () =>
         {
-            await _sdk!.SteerQueuedMessageAsync(SelectedSession.SessionId, item.QueuedId);
-            await LoadQueuedInputsAsync();
+            await _sdk!.SteerQueuedMessageAsync(sessionId, item.QueuedId);
+            await LoadQueuedInputsAsync(sessionId);
         }, "Steering queued for the next model request");
     }
 
@@ -498,39 +511,69 @@ public sealed partial class DesktopViewModel : ObservableObject, IDisposable
         var draftText = ComposerText;
         var draftImageIds = ComposerAttachments.Select(attachment => attachment.ImageId).ToArray();
         var hasDraft = !string.IsNullOrWhiteSpace(draftText) || draftImageIds.Length > 0;
-        var result = hasDraft
-            ? await _sdk!.TakeQueuedMessageReplacingWithFollowupAsync(sessionId, item.QueuedId, draftText, draftImageIds)
-            : await _sdk!.TakeQueuedMessageAsync(sessionId, item.QueuedId);
-        ComposerText = result.Input;
-        ReplaceComposerAttachments(result.ImageIds.Select(id => _sessionImages.GetValueOrDefault(id)).Where(image => image is not null).Select(image => ComposerAttachment.FromSdk(image!)));
-        if (hasDraft) await LoadQueuedInputsAsync(sessionId);
-        else QueuedInputs.Remove(item);
-        OnPropertyChanged(nameof(CanSubmit));
-        OnPropertyChanged(nameof(IsComposerActionEnabled));
-        OnPropertyChanged(nameof(HasRemovedQueuedInput));
-        StatusText = hasDraft
-            ? "Message returned to the composer; previous draft added to Up next"
-            : "Message returned to the composer";
+        try
+        {
+            var result = hasDraft
+                ? await _sdk!.TakeQueuedMessageReplacingWithFollowupAsync(sessionId, item.QueuedId, draftText, draftImageIds)
+                : await _sdk!.TakeQueuedMessageAsync(sessionId, item.QueuedId);
+            if (!IsSessionContextCurrent(sessionId, null))
+            {
+                if (!_disposed) _sessionComposerDrafts[sessionId] = result.Input;
+                return;
+            }
+            ComposerText = result.Input;
+            ReplaceComposerAttachments(result.ImageIds.Where(_sessionImages.ContainsKey)
+                .Select(id => ComposerAttachment.FromSdk(_sessionImages[id])));
+            await LoadQueuedInputsAsync(sessionId);
+            if (IsSessionContextCurrent(sessionId, null))
+                StatusText = hasDraft
+                    ? "Message returned to the composer; previous draft added to Up next"
+                    : "Message returned to the composer";
+        }
+        catch (Exception exception)
+        {
+            ReportTurnError(exception);
+        }
     }
 
     public async Task RemoveQueuedInputAsync(QueuedInputItem item)
     {
         if (!EnsureSdk() || SelectedSession is null) return;
-        var result = await _sdk!.TakeQueuedMessageAsync(SelectedSession.SessionId, item.QueuedId);
-        _removedQueuedInput = new SunCode.Sdk.Models.QueuedMessageSnapshot(result.QueuedId, result.Position, result.Mode, result.Input, result.ImageIds);
-        OnPropertyChanged(nameof(HasRemovedQueuedInput));
-        await LoadQueuedInputsAsync();
-        StatusText = "Queued message removed";
+        var sessionId = SelectedSession.SessionId;
+        var turnId = ActiveTurnId;
+        try
+        {
+            var result = await _sdk!.TakeQueuedMessageAsync(sessionId, item.QueuedId);
+            if (_disposed) return;
+            RememberRemovedInput(sessionId, turnId, result);
+            await LoadQueuedInputsAsync(sessionId);
+            if (IsSessionContextCurrent(sessionId, null)) StatusText = "Queued message removed";
+        }
+        catch (Exception exception)
+        {
+            ReportTurnError(exception);
+        }
     }
 
     public async Task UndoRemoveQueuedInputAsync()
     {
-        if (!EnsureSdk() || SelectedSession is null || _removedQueuedInput is not { } removed) return;
-        await _sdk!.RestoreQueuedMessageAsync(SelectedSession.SessionId, removed);
-        _removedQueuedInput = null;
-        OnPropertyChanged(nameof(HasRemovedQueuedInput));
-        await LoadQueuedInputsAsync();
-        StatusText = "Queued message restored";
+        if (!EnsureSdk() || SelectedSession is null || RemovedInput is not { Restoring: false } removed) return;
+        var sessionId = SelectedSession.SessionId;
+        removed.Restoring = true;
+        try
+        {
+            var message = removed.ForTurn(ActiveTurnId);
+            await _sdk!.RestoreQueuedMessageAsync(sessionId, message);
+            _removedQueueImageIds.ExceptWith(message.ImageIds);
+            ForgetRemovedInput(sessionId, removed);
+            await LoadQueuedInputsAsync(sessionId);
+            if (IsSessionContextCurrent(sessionId, null)) StatusText = "Queued message restored";
+        }
+        catch (Exception exception)
+        {
+            removed.Restoring = false;
+            ReportTurnError(exception);
+        }
     }
 
     public async Task LoadSessionImagesAsync(string? requestedSessionId = null, long? loadVersion = null)
@@ -539,7 +582,30 @@ public sealed partial class DesktopViewModel : ObservableObject, IDisposable
         var sessionId = requestedSessionId ?? SelectedSession.SessionId;
         var result = await _sdk.ListSessionImagesAsync(sessionId);
         if (!IsSessionContextCurrent(sessionId, loadVersion)) return;
-        ReplaceComposerAttachments(result.Images.Select(ComposerAttachment.FromSdk));
+        RestoreDraftImages(result.Images);
+    }
+
+    internal void RestoreDraftImages(IEnumerable<SessionImage> images)
+    {
+        // The SDK lists all images that have not reached history, including queued ones.
+        var queued = QueuedInputs.SelectMany(item => item.ImageIds).ToHashSet(StringComparer.Ordinal);
+        ReplaceComposerAttachments(images
+            .Where(image => image.SessionId == SelectedSession?.SessionId &&
+                !queued.Contains(image.ImageId) && !_removedQueueImageIds.Contains(image.ImageId))
+            .Select(ComposerAttachment.FromSdk));
+    }
+
+    internal bool AttachUploadedImage(SessionImage image)
+    {
+        if (_disposed || SelectedSession?.SessionId != image.SessionId) return false;
+        var attachment = ComposerAttachment.FromSdk(image);
+        // Queue, take-back and live admission can all precede the next session snapshot.
+        _sessionImages = new Dictionary<string, SessionImage>(_sessionImages, StringComparer.Ordinal)
+        {
+            [image.ImageId] = image
+        };
+        ComposerAttachments.Add(attachment);
+        return true;
     }
 
     public async Task<bool> AddSessionImageAsync(
@@ -568,7 +634,7 @@ public sealed partial class DesktopViewModel : ObservableObject, IDisposable
                 Convert.ToBase64String(bytes),
                 Convert.ToBase64String(thumbnailBytes),
                 originalPath));
-            ComposerAttachments.Add(ComposerAttachment.FromSdk(result));
+            if (!AttachUploadedImage(result)) return false;
             StatusText = "Image uploaded";
             ConnectionState = "connected";
             return true;
@@ -610,25 +676,34 @@ public sealed partial class DesktopViewModel : ObservableObject, IDisposable
 
     public async Task ResolveApprovalAsync(string decision)
     {
-        if (!EnsureSdk() || IsSessionLoading || PendingApproval is null) return;
+        if (!EnsureSdk() || IsSessionLoading || SelectedSession is not { } session || PendingApproval is not { } approval) return;
         await RunAsync(async () =>
         {
             await _sdk!.ResolveApprovalAsync(new ApprovalDecisionRequest(
-                PendingApproval.ApprovalId,
+                approval.ApprovalId,
                 decision switch
                 {
                     "allow_once" => ApprovalDecision.AllowOnce,
                     "allow_session" => ApprovalDecision.AllowSession,
                     _ => ApprovalDecision.Deny
                 }));
-            if (decision == "allow_session") FullControlEnabled = true;
-            PendingApproval = null;
+            ApplyApprovalDecision(session.SessionId, approval.ApprovalId, decision);
         }, decision switch
         {
             "allow_once" => "Approval granted once",
             "allow_session" => "Full Control enabled for this session",
             _ => "Approval denied"
         });
+    }
+
+    internal void ApplyApprovalDecision(string? sessionId, string? approvalId, string? decision)
+    {
+        // The SDK event and the request completion can arrive in either order.
+        // Neither may clear a newer prompt or grant Full Control to another session.
+        if (SelectedSession?.SessionId != sessionId || PendingApproval is not { } pending || pending.ApprovalId != approvalId)
+            return;
+        if (decision == "allow_session") FullControlEnabled = true;
+        PendingApproval = null;
     }
 
     public void ToggleQuestionOption(QuestionOptionItem option)

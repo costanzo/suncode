@@ -208,7 +208,7 @@ Use the project window width to decide which regions fit. Above 1100 DIP the sel
 
 Keep unanswered text and choices through resizing, dismissal and reopening. Focus the pending decision when Review opens. Escape dismisses the topmost dialog and returns focus to its caller. Restore the user's selected panes and menu checks on widening. Inspect the 1440, 1100, 860 and 620 DIP settings in the Ubuntu specimen.
 
-The desktop interaction revisions in this document are design targets. The design system demonstrates the new responsive Review, approval scope, failure routing, composer, project setup and inspection flows. Native Avalonia adoption and platform verification remain separate work.
+The Avalonia desktop client implements the responsive Review, approval scope, failure routing, composer, project setup and inspection flows described here. The design system uses local examples for review. Native project selection, credentials and turn actions use the platform and SDK. Headless checks cover interaction and layout. Installed-platform verification remains pending.
 
 Terminal drawer visibility is persisted with the project presentation state. Terminal shell processes, output, and tab contents are session-lived and are stopped when the project closes; reopening the project starts a fresh shell when the drawer is restored.
 
@@ -447,7 +447,7 @@ The Settings → Provider credentials route (`#/projects/desktop/settings/provid
 
 Project Hub offers recent projects and Open project. In the design system, choosing a sample folder opens a clean project with an empty session list and a Create session action. Use the default model for the first session. A selected session supplies the model for the next session. Switching projects from the title bar preserves each project’s selected session, drafts and queued messages. The preview uses in-memory examples and never opens a real folder.
 
-Settings returns to its invoking page. Opening Settings from Project Hub leaves project-only controls disabled. With an open project, the preview accepts a whole-number tool-call limit from 1 to 256, starting at 64. Show validation next to the field, disable invalid or unchanged saves and confirm a successful save in place. Network and Logging actions use the same text feedback. Share only masked credential status between the Settings and project previews.
+Settings returns to its invoking page. Opening Settings from Project Hub leaves project-only controls disabled. With an open project, accept a whole-number tool-call limit from 1 to 256, starting at 64. Show validation next to the field, disable invalid or unchanged saves and confirm a successful save in place. Network and Logging actions use the same text feedback. Share only masked credential status between the Settings and project previews.
 
 The left bay shows Sessions or Explorer. Group pinned sessions first. Preserve the order within each group and the selected session when pinning. Each row includes title, recency and a fixed activity slot. Expose the full title on hover. Use a pulse for running, a lock for approval, a message glyph for a question, a warning for failure and a static stop glyph for user cancellation. Give each state accessible status text. Show archived sessions only when present. Changing the selection updates conversation, draft, queue, Review, activity and commands together.
 

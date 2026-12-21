@@ -35,7 +35,7 @@ public sealed class BrowserComponentLayoutTests(AvaloniaUiFixture ui)
         var host = new FakeViewModelHost { SelectedProject = new("project", "Project", fixture.Root) };
         var model = new BrowserRuntimeViewModel(host, service)
         {
-            Runtime = new(false, "missing", "not_started", BrowserComponentCatalog.Target, "", "CEF", 1, "unverified", null, fixture.Root, null, 0, "full", null),
+            Runtime = new(false, "missing", "not_started", fixture.Package.Target, "", "CEF", 1, "unverified", null, fixture.Root, null, 0, "full", null),
         };
         model.SelectedDownloadSource = model.DownloadSources[1];
         var panel = new BrowserUseSettingsControl { DataContext = model };
@@ -57,7 +57,10 @@ public sealed class BrowserComponentLayoutTests(AvaloniaUiFixture ui)
             Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
             Assert.True(scroll.Extent.Width <= scroll.Viewport.Width + 1);
             Assert.Equal(8, model.ComponentDiagnostics.Count);
-            Assert.Contains(model.ComponentDiagnostics, row => row.Value == BrowserComponentCatalog.Current?.Sha256);
+            Assert.Contains(model.ComponentDiagnostics, row => row.Value == fixture.Package.Target);
+            Assert.Contains(model.ComponentDiagnostics, row => row.Value == fixture.Package.Id);
+            var expectedDigest = failed ? new string('0', 64) : fixture.Package.Sha256;
+            Assert.Contains(model.ComponentDiagnostics, row => row.Value == expectedDigest);
             var copyProfile = Assert.Single(panel.GetVisualDescendants().OfType<Button>(), button => ReferenceEquals(button.Command, model.CopyProfilePathCommand));
             Assert.True(copyProfile.IsEffectivelyVisible);
             Assert.True(copyProfile.IsEffectivelyEnabled);

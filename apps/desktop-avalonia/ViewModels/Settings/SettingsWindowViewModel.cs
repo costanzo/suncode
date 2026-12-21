@@ -133,6 +133,7 @@ public sealed class SettingsWindowViewModel : ObservableObject, IDisposable
 
     private void LanguageChanged(string locale)
     {
+        Defaults.RefreshModelOptions();
         Terminal.RefreshLocalizedText();
         Computer.RefreshPresentation();
         Browser.RefreshPresentation();

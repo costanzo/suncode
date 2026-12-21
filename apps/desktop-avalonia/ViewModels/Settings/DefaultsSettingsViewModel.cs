@@ -15,6 +15,7 @@ public sealed class DefaultsSettingsViewModel : ObservableObject
     private IReadOnlyList<SCComboBoxItem> _modelOptions = [];
     private SCComboBoxItem? _selectedModel;
     private decimal? _toolCallLimit;
+    private bool _hasInvalidLimitText;
     private int _baselineToolCallLimit;
     private bool _loaded;
     private string _statusText = string.Empty;
@@ -23,7 +24,7 @@ public sealed class DefaultsSettingsViewModel : ObservableObject
     internal DefaultsSettingsViewModel(DesktopViewModel desktop)
     {
         _desktop = desktop;
-        _saveToolCallLimit = new AsyncRelayCommand(SaveToolCallLimitAsync, () => !_loaded || IsToolCallLimitDirty);
+        _saveToolCallLimit = new AsyncRelayCommand(SaveToolCallLimitAsync, () => IsToolCallLimitDirty);
     }
 
     public ICommand SaveToolCallLimitCommand => _saveToolCallLimit;
@@ -35,9 +36,22 @@ public sealed class DefaultsSettingsViewModel : ObservableObject
         get => _selectedModel;
         set
         {
-            if (SetProperty(ref _selectedModel, value) && value?.Value is ModelItem model)
-                _ = _desktop.SaveDefaultModelAsync(model);
+            if (!SetProperty(ref _selectedModel, value)) return;
+            NotifyCredentialChanged();
+            if (value?.Value is ModelItem model) _ = _desktop.SaveDefaultModelAsync(model);
         }
+    }
+
+    public ModelItem? MissingCredentialModel => SelectedModel?.Value is ModelItem { Configured: false } model ? model : null;
+    public bool NeedsCredential => MissingCredentialModel is not null;
+    public string CredentialHint => MissingCredentialModel is { } model
+        ? LF("LocComposerNeedsKey", "{0} requires an API key.", model.ProviderLabel)
+        : string.Empty;
+
+    private void NotifyCredentialChanged()
+    {
+        OnPropertyChanged(nameof(NeedsCredential));
+        OnPropertyChanged(nameof(CredentialHint));
     }
 
     public decimal? ToolCallLimit
@@ -46,12 +60,26 @@ public sealed class DefaultsSettingsViewModel : ObservableObject
         set
         {
             if (!SetProperty(ref _toolCallLimit, value)) return;
-            OnPropertyChanged(nameof(IsToolCallLimitDirty));
-            _saveToolCallLimit.RaiseCanExecuteChanged();
+            StatusText = string.Empty;
+            RefreshDirty();
         }
     }
 
-    public bool CanEditToolCallLimit => _desktop.IsProjectOpen;
+    public bool HasInvalidLimitText
+    {
+        get => _hasInvalidLimitText;
+        set
+        {
+            if (!SetProperty(ref _hasInvalidLimitText, value)) return;
+            StatusText = string.Empty;
+            RefreshDirty();
+        }
+    }
+
+    public bool CanEditToolCallLimit => _loaded && _desktop.IsProjectOpen;
+    public bool ToolCallLimitInvalid => CanEditToolCallLimit && !ValidLimit;
+    private bool ValidLimit => !HasInvalidLimitText && ToolCallLimit is >= 1 and <= DesktopViewModel.MaxToolCallLimit
+        && decimal.Truncate(ToolCallLimit.Value) == ToolCallLimit.Value;
 
     public string ToolCallLimitScopeText => !_loaded ? string.Empty
         : _desktop.SelectedProject is { } project
@@ -59,9 +87,7 @@ public sealed class DefaultsSettingsViewModel : ObservableObject
             : L("LocOpenProjectToConfigure", "Open a project to configure this setting.");
 
     public bool IsToolCallLimitDirty =>
-        _desktop.IsProjectOpen
-        && ToolCallLimit is { } value
-        && (int)value != _baselineToolCallLimit;
+        CanEditToolCallLimit && ValidLimit && ToolCallLimit != _baselineToolCallLimit;
 
     public string StatusText { get => _statusText; private set => SetProperty(ref _statusText, value); }
     public StatusTone StatusTone { get => _statusTone; private set => SetProperty(ref _statusTone, value); }
@@ -79,17 +105,20 @@ public sealed class DefaultsSettingsViewModel : ObservableObject
         RefreshDirty();
     }
 
-    // Rebuilds the model list and re-selects the window's selected model without saving.
+    // A session may use a different model than the saved default.
     public void RefreshModelOptions()
     {
-        ModelOptions = _desktop.Models.Select(model => new SCComboBoxItem(model.Id, model)).ToArray();
-        _selectedModel = ModelOptions.FirstOrDefault(item => item.Value is ModelItem model && model.Id == _desktop.SelectedModel?.Id);
+        ModelOptions = _desktop.Models.Select(model => new SCComboBoxItem(model.Id, model,
+            model.Configured ? null : L("LocApiKeyRequired", "API key required"))).ToArray();
+        var defaultId = _desktop.DefaultModelId ?? _desktop.SelectedModel?.Id;
+        _selectedModel = ModelOptions.FirstOrDefault(item => item.Value is ModelItem model && model.Id == defaultId);
         OnPropertyChanged(nameof(SelectedModel));
+        NotifyCredentialChanged();
     }
 
     private async Task SaveToolCallLimitAsync()
     {
-        if (ToolCallLimit is not { } value) return;
+        if (!IsToolCallLimitDirty || ToolCallLimit is not { } value) return;
         var saved = await _desktop.SaveProjectToolCallLimitAsync(decimal.ToInt32(value));
         StatusText = _desktop.StatusText;
         StatusTone = SaveResultTone(saved);
@@ -99,6 +128,7 @@ public sealed class DefaultsSettingsViewModel : ObservableObject
 
     private void RefreshDirty()
     {
+        OnPropertyChanged(nameof(ToolCallLimitInvalid));
         OnPropertyChanged(nameof(IsToolCallLimitDirty));
         _saveToolCallLimit.RaiseCanExecuteChanged();
     }

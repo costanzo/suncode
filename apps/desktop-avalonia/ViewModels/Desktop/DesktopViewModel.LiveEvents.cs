@@ -252,7 +252,7 @@ public sealed partial class DesktopViewModel
             .Select(item => item!)
             .ToArray());
         OnPropertyChanged(nameof(HasCurrentTodos));
-        OnPropertyChanged(nameof(IsReviewTodosVisible));
+        NotifyReviewPresentationChanged();
         AddActivity(type, text, payload.State ?? string.Empty, "todowrite");
     }
 
@@ -326,8 +326,7 @@ public sealed partial class DesktopViewModel
                 PendingApproval = ApprovalItem.FromSdk(payload);
                 break;
             case AgentEventTypes.ApprovalResolved:
-                if (payload.Decision == "allow_session") FullControlEnabled = true;
-                PendingApproval = null;
+                ApplyApprovalDecision(SelectedSession?.SessionId, payload.ApprovalId, payload.Decision);
                 break;
             case AgentEventTypes.QuestionAsked:
                 PendingQuestion = PendingQuestionItem.FromSdk(payload);
@@ -351,7 +350,7 @@ public sealed partial class DesktopViewModel
         {
             CurrentTodos.Clear();
             OnPropertyChanged(nameof(HasCurrentTodos));
-            OnPropertyChanged(nameof(IsReviewTodosVisible));
+            NotifyReviewPresentationChanged();
             if (turnId.Length > 0 && turnId != TurnChangesTurnId) SetTurnChanges(turnId, []);
         }
         ActiveTurnId = terminal ? string.Empty : turnId;
@@ -423,12 +422,11 @@ public sealed partial class DesktopViewModel
 
     private IReadOnlyList<ComposerAttachment> PendingMessageAttachments(AgentMessage message)
     {
-        var imageIds = (message.Content ?? [])
-            .Where(part => part.Kind == "image_ref")
-            .Select(part => part.Text)
-            .ToHashSet(StringComparer.Ordinal);
+        var imageIds = MessageImageIds(message);
         if (imageIds.Count == 0) return [];
         var attachments = _submittedAttachments.Where(item => imageIds.Contains(item.ImageId)).ToArray();
+        // A later submission can already own the inline previews when a queued message arrives.
+        if (attachments.Length == 0) return SessionSnapshotProjector.MessageAttachments(message, _sessionImages);
         _submittedAttachments = _submittedAttachments.Where(item => !imageIds.Contains(item.ImageId)).ToArray();
         foreach (var attachment in attachments)
         {

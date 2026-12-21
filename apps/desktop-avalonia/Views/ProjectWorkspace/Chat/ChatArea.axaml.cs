@@ -7,6 +7,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using SvgControl = Avalonia.Svg.Skia.Svg;
 using SunCode.Desktop.Models;
+using SunCode.Desktop.Infrastructure;
 using SunCode.Desktop.ViewModels;
 
 namespace SunCode.Desktop.Views.ProjectWorkspace.Chat;
@@ -47,11 +48,10 @@ public sealed partial class ChatArea : UserControl
 
     private DesktopViewModel ViewModel => (DesktopViewModel)DataContext!;
 
-    internal string ExpandedComposerDraft => ChatInput.ExpandedComposerDraft;
-
-    internal void SetComposerText(string text) => ChatInput.SetComposerText(text);
-
-    internal void ClearComposerText() => ChatInput.ClearComposerText();
+    private void CreateFirstSession(object? sender, RoutedEventArgs e) =>
+        this.FindAncestorOfType<ProjectWorkspace>()?.ShowSessionDialog(
+            LocalizationService.GetString("LocNewSession", "New session"), string.Empty,
+            LocalizationService.GetString("LocCreate", "Create"), null);
 
     internal void FocusComposer() => ChatInput.FocusComposer();
 

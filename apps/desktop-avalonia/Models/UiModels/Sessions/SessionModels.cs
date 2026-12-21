@@ -26,16 +26,18 @@ public sealed record SessionItem(string SessionId, string Title, string LastActi
     public bool IsWaitingForApproval => AgentState == "approval";
     public bool IsWaitingForAnswer => AgentState == "question";
     public bool IsFailed => AgentState == "failed";
-    public bool HasAgentState => AgentState != "idle";
+    public bool IsStopped => AgentState == "cancelled";
+    public bool HasAgentState => IsTurnActive || IsFailed || IsStopped;
     public bool IsTurnActive => IsRunning || IsWaitingForApproval || IsWaitingForAnswer;
     public bool IsWaitingOnUser => IsWaitingForApproval || IsWaitingForAnswer;
     public string AgentStateLabel => AgentState switch
     {
-        "running" => "Agent running",
-        "approval" => "Waiting for approval",
-        "question" => "Waiting for answer",
-        "failed" => "Turn failed",
-        _ => "Agent idle"
+        "running" => LocalizationService.GetString("LocAgentRunning", "Agent running"),
+        "approval" => LocalizationService.GetString("LocWaitingForApproval", "Waiting for approval"),
+        "question" => LocalizationService.GetString("LocAnswerRequired", "Answer required"),
+        "failed" => LocalizationService.GetString("LocTurnFailed", "Turn failed"),
+        "cancelled" => LocalizationService.GetString("LocReviewStopped", "Turn stopped"),
+        _ => LocalizationService.GetString("LocAgentIdle", "Agent is idle")
     };
 }
 

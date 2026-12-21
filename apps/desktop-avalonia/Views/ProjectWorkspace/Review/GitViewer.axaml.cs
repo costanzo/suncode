@@ -15,7 +15,9 @@ public sealed partial class GitViewer : UserControl
         SizeChanged += (_, _) =>
         {
             GitScopeGroup.IsVisible = GitScopeDivider.IsVisible = Bounds.Width >= 980;
-            GitHeaderBranch.Width = Math.Clamp(Bounds.Width - 465, 48, 190);
+            GitScopeSelector.IsVisible = !GitScopeGroup.IsVisible;
+            GitHeaderBranch.MaxWidth = Math.Clamp(Bounds.Width - 530, 48, 180);
+            GitFilter.Width = Math.Clamp(Bounds.Width - 395, 120, 210);
         };
     }
 
@@ -59,7 +61,7 @@ public sealed partial class GitViewer : UserControl
 
     private async void GitFileSelected(object? sender, SelectionChangedEventArgs e)
     {
-        if (e.AddedItems.OfType<GitFileItem>().FirstOrDefault() is { } file)
+        if (e.AddedItems.OfType<GitFileItem>().FirstOrDefault() is { } file && file != ViewModel.Git.SelectedFile)
             await ViewModel.Git.LoadDiffAsync(file, ViewModel.Git.Scope);
     }
 

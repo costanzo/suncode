@@ -25,7 +25,7 @@ public sealed class ContextUsageViewModel : ObservableObject
     public bool Known => _inputTokens.HasValue && Limit is > 0;
     public string Text => Known
         ? $"{CompactTokenCount(_inputTokens!.Value)} / {CompactTokenCount(Limit!.Value)} tokens"
-        : "Unavailable";
+        : LocalizationService.GetString("LocReviewUnavailable", "Unavailable");
     public string PercentText => Known ? $"{Percent:0}%" : "--";
     public double Percent => Known
         ? Math.Min(100d, _inputTokens!.Value * 100d / Limit!.Value)

@@ -26,6 +26,7 @@
       <Setter Property="Padding" Value="0" />
       <Setter Property="BorderBrush" Value="Transparent" />
       <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="AutomationProperties.Name" Value="{ReflectionBinding Path}" />
     </Style>
     <Style Selector="ListBox.turn-files ListBoxItem:selected /template/ ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource GitAccentSurfaceBrush}" />
@@ -58,25 +59,26 @@
         <ListBox Grid.Column="0" Classes="turn-files" ItemsSource="{Binding TurnDiff.Files}" SelectedItem="{Binding TurnDiff.SelectedFile}" Background="{DynamicResource GitSidebarBrush}" BorderThickness="0">
           <ListBox.ItemTemplate>
             <DataTemplate DataType="models:TurnChangeItem">
-              <Grid Height="28" ColumnDefinitions="18,8,*,Auto" Margin="0,0,8,0" ToolTip.Tip="{Binding Path}">
+              <Grid Height="28" ColumnDefinitions="12,4,*,Auto" Margin="4,0" ToolTip.Tip="{Binding Path}">
                 <Grid>
-                  <TextBlock Text="{Binding StatusLetter}" Classes="mono" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource SuccessBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding IsAdded}" />
+                  <TextBlock Text="{Binding StatusLetter}" Classes="mono" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource CopySuccessBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding IsAdded}" />
                   <TextBlock Text="{Binding StatusLetter}" Classes="mono" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource WarningBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding IsModified}" />
                   <TextBlock Text="{Binding StatusLetter}" Classes="mono" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource DangerBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding IsDeleted}" />
                 </Grid>
-                <TextBlock Grid.Column="2" Text="{Binding Path}" Classes="mono" FontSize="11" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                <TextBlock Grid.Column="3" Classes="mono" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center">
-                  <Run Text="{Binding AdditionsText}" /> <Run Text=" " /> <Run Text="{Binding DeletionsText}" />
-                </TextBlock>
+                <TextBlock Grid.Column="2" Text="{Binding ShortPath}" Margin="0,0,4,0" Classes="mono" FontSize="11" VerticalAlignment="Center" TextTrimming="LeadingCharacterEllipsis" />
+                <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                  <TextBlock Classes="mono" FontSize="11" Text="{Binding AdditionsText}" Foreground="{DynamicResource CopySuccessBrush}" />
+                  <TextBlock Classes="mono" FontSize="11" Text="{Binding DeletionsText}" Foreground="{DynamicResource DangerBrush}" />
+                </StackPanel>
               </Grid>
             </DataTemplate>
           </ListBox.ItemTemplate>
         </ListBox>
         <Border Grid.Column="1" Background="{DynamicResource BorderBrush}" />
         <Grid Grid.Column="2" Background="{DynamicResource GitWorkspaceBrush}" RowDefinitions="30,1,*">
-          <Grid Grid.Row="0" Margin="10,0" ColumnDefinitions="*,Auto,10,Auto">
-            <TextBlock Text="{Binding TurnDiff.SelectedPath}" Classes="mono" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-            <TextBlock Grid.Column="1" Text="{Binding TurnDiff.SelectedAdditionsText}" Classes="mono" FontSize="11" Foreground="{DynamicResource SuccessBrush}" VerticalAlignment="Center" IsVisible="{Binding TurnDiff.ShowDiffStats}" />
+          <Grid Grid.Row="0" Margin="10,0" ColumnDefinitions="*,Auto,8,Auto">
+            <TextBlock Text="{Binding TurnDiff.SelectedPath}" ToolTip.Tip="{Binding TurnDiff.SelectedPath}" Classes="mono" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" TextTrimming="LeadingCharacterEllipsis" />
+            <TextBlock Grid.Column="1" Text="{Binding TurnDiff.SelectedAdditionsText}" Classes="mono" FontSize="11" Foreground="{DynamicResource CopySuccessBrush}" VerticalAlignment="Center" IsVisible="{Binding TurnDiff.ShowDiffStats}" />
             <TextBlock Grid.Column="3" Text="{Binding TurnDiff.SelectedDeletionsText}" Classes="mono" FontSize="11" Foreground="{DynamicResource DangerBrush}" VerticalAlignment="Center" IsVisible="{Binding TurnDiff.ShowDiffStats}" />
           </Grid>
           <Border Grid.Row="1" Background="{DynamicResource BorderBrush}" />

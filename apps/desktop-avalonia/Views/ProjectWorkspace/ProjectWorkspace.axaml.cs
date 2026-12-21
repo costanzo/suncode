@@ -24,7 +24,6 @@ public sealed partial class ProjectWorkspace : UserControl
     private WorkspaceResizeTarget? _layoutResizeTarget;
     private Point _layoutResizeStart;
     private double _layoutResizeStartSize;
-    private string _expandedComposerDraft = string.Empty;
     private MessageItem? _longUserMessage;
     private bool _terminalSessionRestoreQueued;
 
@@ -64,6 +63,7 @@ public sealed partial class ProjectWorkspace : UserControl
             WindowsMenuBar.Margin = new Thickness(36, 0, 130, 0);
             WorkspaceTitleBar.SizeChanged += (_, _) => UpdateUbuntuTitleBarSize();
         }
+        DataContextChanged += (_, _) => ObserveWorkspaceLayout();
         ChatArea.ExpandedComposerRequested += ShowExpandedComposer;
         ChatArea.LongUserMessageRequested += ShowLongUserMessage;
         ChatArea.ToolDetailRequested += ShowToolActivity;
@@ -82,6 +82,7 @@ public sealed partial class ProjectWorkspace : UserControl
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
+        ObserveWorkspaceLayout();
         // Reparenting into a merged host must use that host's state, not the source window's.
         if (Owner is not { } owner) return;
         SetTrafficLightFocus(owner.IsActive);
@@ -91,6 +92,7 @@ public sealed partial class ProjectWorkspace : UserControl
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         CloseWindowsMenu();
+        ObserveWorkspaceLayout(detaching: true);
         base.OnDetachedFromVisualTree(e);
     }
 
@@ -107,7 +109,8 @@ public sealed partial class ProjectWorkspace : UserControl
     internal void ScrollConversationToEndForSessionEntry() =>
         ChatArea.ScrollConversationToEndForSessionEntry();
 
-    internal bool HasMenuBlockingOverlay => ExpandedComposerModal.IsOpen || LongUserMessageModal.IsOpen || 
+    internal bool HasMenuBlockingOverlay => ExpandedComposerModal.IsOpen || LongUserMessageModal.IsOpen ||
+                                            _observedLayout?.OverlayVisible == true ||
                                             (ReviewSidebarHost.Child as AgentSidebar)?.HasExpandedQuestion == true;
 
     internal bool IsWindowsMenuExpanded => WindowsMenuBar.IsVisible;
@@ -203,12 +206,11 @@ public sealed partial class ProjectWorkspace : UserControl
         var sessionId = ViewModel.SelectedSession?.SessionId;
         await FocusConversationAsync();
         if (sessionId is null || ViewModel.SelectedSession?.SessionId != sessionId) return;
-        Layout.PreviewVisible = false;
-        if (!Layout.ReviewVisible) Layout.ToggleReview();
+        Layout.ShowReview();
         Dispatcher.UIThread.Post(() =>
         {
-            if (ViewModel.SelectedSession?.SessionId == sessionId)
-                this.GetVisualDescendants().OfType<AgentSidebar>().FirstOrDefault()?.FocusPendingRequest(approval);
+            if (ViewModel.SelectedSession?.SessionId == sessionId && Layout.ReviewSurfaceVisible)
+                (ReviewSidebarHost.Child as AgentSidebar)?.FocusPendingRequest(approval);
         }, DispatcherPriority.Loaded);
     }
 
@@ -243,7 +245,7 @@ public sealed partial class ProjectWorkspace : UserControl
             return true;
         }
 
-        return false;
+        return _observedLayout?.DismissOverlay() == true;
     }
 
     internal void ShowSessionDialog(string title, string value, string acceptText, SessionItem? target)
@@ -454,18 +456,24 @@ public sealed partial class ProjectWorkspace : UserControl
 
     private void ShowExpandedComposer(object? sender, EventArgs e)
     {
-        _expandedComposerDraft = ChatArea.ExpandedComposerDraft;
-        ExpandedComposerInput.Text = _expandedComposerDraft;
-        ExpandedComposerCount.Text = $"{_expandedComposerDraft.Length} characters";
+        if (!ViewModel.CanCompose) return;
         ExpandedComposerModal.IsOpen = true;
-        Dispatcher.UIThread.Post(() => ExpandedComposerInput.Focus(), DispatcherPriority.Input);
+        Dispatcher.UIThread.Post(() =>
+        {
+            ExpandedComposerInput.Focus();
+            ExpandedComposerInput.CaretIndex = ViewModel.ComposerText.Length;
+        }, DispatcherPriority.Input);
     }
 
-    private void ExpandedComposerChanged(object? sender, TextChangedEventArgs e)
+    // Keep the character count and actions in view. The field scrolls its own text.
+    private void SizeExpandedComposer(object? sender, SizeChangedEventArgs e)
     {
-        _expandedComposerDraft = ExpandedComposerInput.Text ?? string.Empty;
-        ExpandedComposerCount.Text = $"{_expandedComposerDraft.Length} characters";
+        ExpandedComposerModal.DialogWidth = Math.Clamp(e.NewSize.Width - 48, 0, 860);
+        ExpandedComposerInput.Height = Math.Clamp(e.NewSize.Height - 188, 100, 670);
     }
+
+    private async void StopExpandedTurn(object? sender, RoutedEventArgs e) =>
+        await ViewModel.CancelTurnAsync();
 
     private void CloseExpandedComposer(object? sender, RoutedEventArgs e)
     {
@@ -474,22 +482,15 @@ public sealed partial class ProjectWorkspace : UserControl
 
     private void HideExpandedComposer()
     {
-        ChatArea.SetComposerText(_expandedComposerDraft);
         ExpandedComposerModal.IsOpen = false;
+        ChatArea.FocusComposer();
     }
 
     private async void SubmitExpandedComposer(object? sender, RoutedEventArgs e)
     {
-        ChatArea.SetComposerText(_expandedComposerDraft);
-        ExpandedComposerModal.IsOpen = false;
         if (!ViewModel.CanSubmit) return;
-
+        HideExpandedComposer();
         await ViewModel.SubmitTurnAsync();
-        if (string.IsNullOrEmpty(ViewModel.ComposerText))
-        {
-            ChatArea.ClearComposerText();
-            _expandedComposerDraft = string.Empty;
-        }
     }
 
     private void OpenSettings(object? sender, RoutedEventArgs e) =>

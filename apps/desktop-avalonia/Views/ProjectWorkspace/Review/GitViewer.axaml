@@ -26,6 +26,7 @@
       <Setter Property="Padding" Value="0" />
       <Setter Property="BorderBrush" Value="Transparent" />
       <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="AutomationProperties.Name" Value="{ReflectionBinding Path}" />
     </Style>
     <Style Selector="ListBox.git-files ListBoxItem:selected /template/ ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource GitAccentSurfaceBrush}" />
@@ -37,21 +38,29 @@
   <Grid>
     <Border Background="Transparent" BorderThickness="0" ClipToBounds="True" CornerRadius="10">
       <Grid RowDefinitions="36,1,*">
-      <Grid Grid.Row="0" Margin="12,0,8,0" ColumnDefinitions="Auto,8,Auto,8,Auto,8,Auto,*,Auto,8,26,8,26,8,26,8,26">
+      <Grid Grid.Row="0" Margin="12,0,8,0" ColumnDefinitions="Auto,8,Auto,8,Auto,8,Auto,*,Auto,8,26,4,26,4,26,8,1,8,26">
         <svg:Svg Grid.Column="0" Width="16" Height="16" Path="/Assets/icons/git-branch.svg" Css="{DynamicResource GitAccentSvgCss}" VerticalAlignment="Center" />
-        <TextBlock x:Name="GitHeaderBranch" Grid.Column="2" Text="{Binding Git.HeaderBranchText}" Classes="mono" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" Width="190" TextTrimming="CharacterEllipsis" />
+        <TextBlock x:Name="GitHeaderBranch" Grid.Column="2" Text="{Binding Git.HeaderBranchText}" Classes="mono" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" MaxWidth="180" ToolTip.Tip="{Binding Git.HeaderBranchText}" TextTrimming="CharacterEllipsis" />
         <Border x:Name="GitScopeDivider" Grid.Column="4" Width="1" Height="18" Background="{DynamicResource BorderBrush}" />
-        <Border x:Name="GitScopeGroup" Grid.Column="6" Height="28" Padding="1" CornerRadius="6" Background="{DynamicResource FieldBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
+        <Border x:Name="GitScopeGroup" Grid.Column="6" Height="32" Padding="2" CornerRadius="6" Background="{DynamicResource FieldBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
           <StackPanel Orientation="Horizontal" IsEnabled="{Binding Git.IsReady}">
-            <ToggleButton Classes="scope" Content="{DynamicResource LocAll}" IsChecked="{Binding Git.ScopeAll}" Click="GitScopeAll"
+            <ToggleButton Classes="scope" Content="{DynamicResource LocAll}" IsChecked="{Binding Git.ScopeAll, Mode=OneWay}" Click="GitScopeAll"
                           HorizontalContentAlignment="Center" VerticalContentAlignment="Center"/>
-            <ToggleButton Classes="scope" Content="{DynamicResource LocStaged}" IsChecked="{Binding Git.ScopeStaged}" Click="GitScopeStaged"
+            <ToggleButton Classes="scope" Content="{DynamicResource LocStaged}" IsChecked="{Binding Git.ScopeStaged, Mode=OneWay}" Click="GitScopeStaged"
                           HorizontalContentAlignment="Center" VerticalContentAlignment="Center"/>
-            <ToggleButton Classes="scope" Content="{DynamicResource LocUnstaged}" IsChecked="{Binding Git.ScopeUnstaged}" Click="GitScopeUnstaged"
+            <ToggleButton Classes="scope" Content="{DynamicResource LocUnstaged}" IsChecked="{Binding Git.ScopeUnstaged, Mode=OneWay}" Click="GitScopeUnstaged"
                           HorizontalContentAlignment="Center" VerticalContentAlignment="Center"/>
           </StackPanel>
         </Border>
-        <TextBox Grid.Column="8" Width="210" Height="28" MinHeight="28" Padding="10,5" VerticalAlignment="Center" FontSize="11" IsEnabled="{Binding Git.IsReady}" PlaceholderText="{DynamicResource LocFilterChangedFiles}" TextChanged="GitFilterChanged" />
+        <ComboBox x:Name="GitScopeSelector" Grid.Column="6" IsVisible="False" Width="116" Height="30" MinHeight="30"
+                  Padding="8,3" FontSize="11" VerticalContentAlignment="Center" IsEnabled="{Binding Git.IsReady}"
+                  AutomationProperties.Name="{DynamicResource LocGitRange}" ToolTip.Tip="{DynamicResource LocGitRange}"
+                  SelectedIndex="{Binding Git.ScopeIndex, Mode=TwoWay}">
+          <ComboBoxItem Content="{DynamicResource LocAll}" />
+          <ComboBoxItem Content="{DynamicResource LocStaged}" />
+          <ComboBoxItem Content="{DynamicResource LocUnstaged}" />
+        </ComboBox>
+        <TextBox x:Name="GitFilter" Grid.Column="8" Width="210" Height="28" MinHeight="28" Padding="10,5" VerticalAlignment="Center" FontSize="11" IsEnabled="{Binding Git.IsReady}" PlaceholderText="{DynamicResource LocFilterChangedFiles}" TextChanged="GitFilterChanged" />
         <Button Grid.Column="10" Classes="icon" Width="26" Height="26" MinHeight="26" Padding="6" Click="RefreshGit" ToolTip.Tip="{DynamicResource LocRefreshGitStatus}" AutomationProperties.Name="{DynamicResource LocRefreshGitStatus}">
           <svg:Svg Path="/Assets/icons/refresh.svg" Css="{DynamicResource IconSvgCss}" />
         </Button>
@@ -61,7 +70,8 @@
         <Button Grid.Column="14" Classes="icon" Width="26" Height="26" MinHeight="26" Padding="6" IsEnabled="{Binding Git.CanCopyPatch}" Click="CopyPatch" ToolTip.Tip="{DynamicResource LocCopyPatch}" AutomationProperties.Name="{DynamicResource LocCopyPatch}">
           <svg:Svg Path="/Assets/icons/copy.svg" Css="{DynamicResource IconSvgCss}" />
         </Button>
-        <Button Grid.Column="16" Classes="icon" Width="26" Height="26" MinHeight="26" Padding="6" Click="CloseGit" ToolTip.Tip="{DynamicResource LocCloseSourceControl}" AutomationProperties.Name="{DynamicResource LocCloseSourceControl}">
+        <Border Grid.Column="16" Height="26" Background="{DynamicResource BorderBrush}" />
+        <Button Grid.Column="18" Classes="icon" Width="26" Height="26" MinHeight="26" Padding="6" Click="CloseGit" ToolTip.Tip="{DynamicResource LocCloseSourceControl}" AutomationProperties.Name="{DynamicResource LocCloseSourceControl}">
           <svg:Svg Path="/Assets/icons/close.svg" Css="{DynamicResource IconSvgCss}" />
         </Button>
       </Grid>
@@ -75,23 +85,26 @@
         <!-- Git file list -->
         <Grid Grid.Column="0" Background="{DynamicResource GitSidebarBrush}" RowDefinitions="30,*">
           <Grid Grid.Row="0" Margin="12,0,10,0" ColumnDefinitions="*,Auto">
-            <TextBlock Text="{Binding Git.FileCountText}" Classes="eyebrow" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding Git.FileCountText}" Classes="mono" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
             <TextBlock Grid.Column="1" Text="{DynamicResource LocLimited}" Classes="mono" FontSize="11" Foreground="{DynamicResource WarningBrush}" VerticalAlignment="Center" IsVisible="{Binding Git.StatusTruncated}" />
           </Grid>
-          <ListBox Grid.Row="1" Classes="git-files" ItemsSource="{Binding Git.FilteredFiles}" SelectedItem="{Binding Git.SelectedFile}" SelectionChanged="GitFileSelected" Background="Transparent" BorderThickness="0">
+          <ListBox Grid.Row="1" Classes="git-files" ItemsSource="{Binding Git.FilteredFiles}" SelectedItem="{Binding Git.SelectedFile, Mode=OneWay}" SelectionChanged="GitFileSelected" Background="Transparent" BorderThickness="0">
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="models:GitFileItem">
-                <Grid Height="28" ColumnDefinitions="18,8,*,Auto" Margin="0,0,4,0">
+                <Grid Height="28" ColumnDefinitions="12,4,*,Auto" Margin="4,0" ToolTip.Tip="{Binding Path}">
                   <Grid>
-                    <TextBlock Text="{Binding StatusLetter}" Classes="mono" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource SuccessBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding IsSuccess}" />
+                    <TextBlock Text="{Binding StatusLetter}" Classes="mono" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource CopySuccessBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding IsSuccess}" />
                     <TextBlock Text="{Binding StatusLetter}" Classes="mono" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource DangerBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding IsDanger}" />
                     <TextBlock Text="{Binding StatusLetter}" Classes="mono" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource WarningBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding IsWarning}" />
                   </Grid>
                   <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding Path}" Classes="mono" FontSize="11" TextTrimming="CharacterEllipsis" />
-                    <TextBlock Text="{Binding OldPath, StringFormat=from {0}}" Classes="mono" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" IsVisible="{Binding HasOldPath}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding ShortPath}" Margin="0,0,4,0" Classes="mono" FontSize="11" TextTrimming="LeadingCharacterEllipsis" />
+                    <TextBlock Text="{Binding ShortOldPath, StringFormat=from {0}}" ToolTip.Tip="{Binding OldPath}" Classes="mono" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" IsVisible="{Binding HasOldPath}" TextTrimming="LeadingCharacterEllipsis" />
                   </StackPanel>
-                  <TextBlock Grid.Column="3" Text="{Binding Summary}" Classes="mono" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                  <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                    <TextBlock Classes="mono" FontSize="11" Text="{Binding AdditionsText}" Foreground="{DynamicResource CopySuccessBrush}" />
+                    <TextBlock Classes="mono" FontSize="11" Text="{Binding DeletionsText}" Foreground="{DynamicResource DangerBrush}" />
+                  </StackPanel>
                 </Grid>
               </DataTemplate>
             </ListBox.ItemTemplate>
@@ -99,9 +112,9 @@
         </Grid>
         <Border Grid.Column="1" Background="{DynamicResource BorderBrush}" />
         <Grid Grid.Column="2" Background="{DynamicResource GitWorkspaceBrush}" RowDefinitions="30,1,*">
-          <Grid Grid.Row="0" Margin="10,0" ColumnDefinitions="*,Auto,10,Auto">
-            <TextBlock Text="{Binding Git.SelectedPath}" Classes="mono" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-            <TextBlock Grid.Column="1" Text="{Binding Git.DiffAdditions, StringFormat=+{0}}" Classes="mono" FontSize="11" Foreground="{DynamicResource SuccessBrush}" VerticalAlignment="Center" IsVisible="{Binding Git.ShowDiffStats}" />
+          <Grid Grid.Row="0" Margin="10,0" ColumnDefinitions="*,Auto,8,Auto">
+            <TextBlock Text="{Binding Git.SelectedPath}" ToolTip.Tip="{Binding Git.SelectedPath}" Classes="mono" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" TextTrimming="LeadingCharacterEllipsis" />
+            <TextBlock Grid.Column="1" Text="{Binding Git.DiffAdditions, StringFormat=+{0}}" Classes="mono" FontSize="11" Foreground="{DynamicResource CopySuccessBrush}" VerticalAlignment="Center" IsVisible="{Binding Git.ShowDiffStats}" />
             <TextBlock Grid.Column="3" Text="{Binding Git.DiffDeletions, StringFormat=-{0}}" Classes="mono" FontSize="11" Foreground="{DynamicResource DangerBrush}" VerticalAlignment="Center" IsVisible="{Binding Git.ShowDiffStats}" />
           </Grid>
           <Border Grid.Row="1" Background="{DynamicResource BorderBrush}" />

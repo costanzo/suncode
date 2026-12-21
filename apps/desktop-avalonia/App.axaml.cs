@@ -215,7 +215,8 @@ public sealed partial class App : Application
         return Task.CompletedTask;
     }
 
-    internal void ShowSettings(Window owner, Control? source = null, SettingsPage? page = null) => _dialogs?.ShowSettings(owner, source, page);
+    internal void ShowSettings(Window owner, Control? source = null, SettingsPage? page = null, string? providerId = null) =>
+        _dialogs?.ShowSettings(owner, source, page, providerId);
 
     internal void ShowProjectHub() => _hub?.Show();
 

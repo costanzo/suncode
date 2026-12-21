@@ -65,7 +65,33 @@
     <Style Selector="Border.resize-handle.horizontal">
       <Setter Property="Cursor" Value="SizeNorthSouth" />
     </Style>
+    <Style Selector="Grid.review-layer">
+      <Setter Property="Grid.Column" Value="6" />
+      <Setter Property="Grid.Row" Value="1" />
+    </Style>
+    <Style Selector="Grid.drawer-layer">
+      <Setter Property="Grid.Row" Value="3" />
+      <Setter Property="Grid.ColumnSpan" Value="7" />
+    </Style>
+    <Style Selector="Grid.workspace-overlay">
+      <Setter Property="Grid.Row" Value="0" />
+      <Setter Property="Grid.Column" Value="0" />
+      <Setter Property="Grid.RowSpan" Value="4" />
+      <Setter Property="Grid.ColumnSpan" Value="7" />
+      <Setter Property="ZIndex" Value="20" />
+      <Setter Property="Margin" Value="12" />
+      <Setter Property="KeyboardNavigation.TabNavigation" Value="Cycle" />
+      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+    </Style>
+    <Style Selector="Grid.review-layer.workspace-overlay">
+      <Setter Property="Width" Value="392" />
+      <Setter Property="HorizontalAlignment" Value="Right" />
+    </Style>
+    <Style Selector="Grid.review-layer.workspace-overlay.compact">
+      <Setter Property="HorizontalAlignment" Value="Center" />
+    </Style>
     <Style Selector="TextBlock.footer-status">
+      <Setter Property="FontSize" Value="10" />
       <Setter Property="VerticalAlignment" Value="Center" />
       <!-- Monospace glyphs sit optically high even when their line box is mathematically centered. -->
       <Setter Property="Margin" Value="0,1,0,0" />
@@ -81,7 +107,7 @@
   </UserControl.Styles>
 
     <Grid>
-    <Grid RowDefinitions="36,Auto,*,20">
+    <Grid RowDefinitions="36,Auto,*,22">
         <Grid x:Name="WorkspaceTitleBar" Grid.Row="0"
               Classes="window-titlebar"
               Background="{StaticResource HitTestTransparentBrush}"
@@ -219,97 +245,116 @@
 
           <Grid Grid.Column="1">
             <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" />
               <RowDefinition Height="*" />
               <RowDefinition Height="{Binding Layout.BottomDrawerGap}" />
-              <RowDefinition Height="Auto" />
+              <RowDefinition Height="{Binding Layout.BottomDrawerRowHeight}" />
             </Grid.RowDefinitions>
-            <Grid Grid.Row="0" MinHeight="360">
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="{Binding Layout.NavigationWidth}" />
-                <ColumnDefinition Width="{Binding Layout.NavigationGap}" />
-                <ColumnDefinition Width="{Binding Layout.ConversationWidth}" MinWidth="0" />
-                <ColumnDefinition Width="{Binding Layout.PreviewGap}" />
-                <ColumnDefinition Width="{Binding Layout.PreviewWidth}" />
-                <ColumnDefinition Width="{Binding Layout.ReviewGap}" />
-                <ColumnDefinition Width="{Binding Layout.ReviewWidth}" />
-              </Grid.ColumnDefinitions>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="{Binding Layout.NavigationWidth}" />
+              <ColumnDefinition Width="{Binding Layout.NavigationGap}" />
+              <ColumnDefinition Width="{Binding Layout.ConversationWidth}" MinWidth="0" />
+              <ColumnDefinition Width="{Binding Layout.PreviewGap}" />
+              <ColumnDefinition Width="{Binding Layout.PreviewWidth}" />
+              <ColumnDefinition Width="{Binding Layout.ReviewGap}" />
+              <ColumnDefinition Width="{Binding Layout.ReviewWidth}" />
+            </Grid.ColumnDefinitions>
 
-              <!-- Optional panels are deferred until first shown; see DeferredContent -->
-              <Grid Grid.Column="0" IsVisible="{Binding Layout.EffectiveNavigationVisible}">
-                <controls:DeferredContent IsVisible="{Binding Layout.EffectiveSessionSidebarVisible}">
-                  <DataTemplate><navigation:ProjectSidebar /></DataTemplate>
-                </controls:DeferredContent>
-                <controls:DeferredContent IsVisible="{Binding Layout.EffectiveExplorerSidebarVisible}">
-                  <DataTemplate><navigation:ProjectExplorer /></DataTemplate>
-                </controls:DeferredContent>
-              </Grid>
-
-              <Border Grid.Column="1" Classes="resize-handle vertical" Tag="Navigation" IsVisible="{Binding Layout.EffectiveNavigationVisible}" />
-
-              <Grid Grid.Column="2" IsVisible="{Binding Layout.PreviewChatVisible}">
-                <chat:ChatArea x:Name="ChatArea" IsVisible="{Binding IsConversationVisible}" />
-                <controls:DeferredContent IsVisible="{Binding IsEditorVisible}">
-                  <DataTemplate><editor:ReadOnlyEditor /></DataTemplate>
-                </controls:DeferredContent>
-                <controls:DeferredContent IsVisible="{Binding IsChildSessionVisible}">
-                  <DataTemplate><chat:ChildSessionDetail /></DataTemplate>
-                </controls:DeferredContent>
-              </Grid>
-
-              <Border Grid.Column="3" Classes="resize-handle vertical" Tag="Preview" IsVisible="{Binding Layout.EffectivePreviewVisible}" />
-
-              <controls:DeferredContent x:Name="BrowserPreviewHost" Grid.Column="4" IsVisible="{Binding Layout.EffectivePreviewVisible}">
-                <DataTemplate><preview:BrowserPreviewPane /></DataTemplate>
-              </controls:DeferredContent>
-
-              <Border Grid.Column="5" Classes="resize-handle vertical" Tag="Review" IsVisible="{Binding Layout.EffectiveReviewVisible}" />
-
-              <Grid Grid.Column="6" IsVisible="{Binding Layout.EffectiveReviewVisible}">
-                <controls:DeferredContent x:Name="ReviewSidebarHost" IsVisible="{Binding Layout.EffectiveReviewInspectorVisible}">
-                  <DataTemplate><review:AgentSidebar /></DataTemplate>
-                </controls:DeferredContent>
-                <controls:DeferredContent IsVisible="{Binding Layout.EffectiveChildSessionsVisible}">
-                  <DataTemplate><review:ChildSessionsPanel /></DataTemplate>
-                </controls:DeferredContent>
-              </Grid>
+            <Grid Grid.ColumnSpan="7" IsVisible="{Binding Layout.ReviewCollapsed}">
+              <Button x:Name="PendingReviewButton" IsVisible="{Binding IsReviewWaiting}"
+                      HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                      Background="{DynamicResource WarningSurfaceBrush}" BorderBrush="{DynamicResource WarningBorderBrush}"
+                      Margin="0,0,0,4" Padding="12,6" Click="ShowPendingReview">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                  <TextBlock Text="{DynamicResource LocApprovalRequired}" IsVisible="{Binding HasPendingApproval}" Foreground="{DynamicResource WarningBrush}" FontWeight="SemiBold" FontSize="12" />
+                  <TextBlock Text="{DynamicResource LocAnswerRequired}" IsVisible="{Binding IsReviewQuestion}" Foreground="{DynamicResource WarningBrush}" FontWeight="SemiBold" FontSize="12" />
+                  <TextBlock Grid.Column="1" Text="{Binding SessionTitle}" ToolTip.Tip="{Binding SessionTitle}" TextTrimming="CharacterEllipsis" FontSize="12" />
+                  <TextBlock Grid.Column="2" Text="{DynamicResource LocMenuReview}" FontSize="12" FontWeight="SemiBold" />
+                </Grid>
+              </Button>
             </Grid>
 
-            <Border Grid.Row="1" Classes="resize-handle horizontal" Tag="BottomDrawer" IsVisible="{Binding Layout.EffectiveGitVisible}" />
-            <Border Grid.Row="1" Classes="resize-handle horizontal" Tag="BottomDrawer" IsVisible="{Binding Layout.EffectiveProviderTraceVisible}" />
-            <Border Grid.Row="1" Classes="resize-handle horizontal" Tag="BottomDrawer" IsVisible="{Binding Layout.EffectiveToolActivityVisible}" />
-            <Border Grid.Row="1" Classes="resize-handle horizontal" Tag="BottomDrawer" IsVisible="{Binding Layout.EffectiveTerminalVisible}" />
-            <Border Grid.Row="1" Classes="resize-handle horizontal" Tag="BottomDrawer" IsVisible="{Binding Layout.EffectiveTurnDiffVisible}" />
+            <!-- Optional panels are deferred until first shown; see DeferredContent -->
+            <Grid Grid.Row="1" Grid.Column="0" IsVisible="{Binding Layout.EffectiveNavigationVisible}">
+              <controls:DeferredContent IsVisible="{Binding Layout.EffectiveSessionSidebarVisible}">
+                <DataTemplate><navigation:ProjectSidebar /></DataTemplate>
+              </controls:DeferredContent>
+              <controls:DeferredContent IsVisible="{Binding Layout.EffectiveExplorerSidebarVisible}">
+                <DataTemplate><navigation:ProjectExplorer /></DataTemplate>
+              </controls:DeferredContent>
+            </Grid>
 
-            <Grid Grid.Row="2">
-              <controls:DeferredContent Height="{Binding Layout.EffectiveBottomDrawerHeight}" IsVisible="{Binding Layout.EffectiveGitVisible}">
+            <Border Grid.Row="1" Grid.Column="1" Classes="resize-handle vertical" Tag="Navigation" IsVisible="{Binding Layout.EffectiveNavigationVisible}" />
+
+            <Grid Grid.Row="1" Grid.Column="2" IsVisible="{Binding Layout.PreviewChatVisible}">
+              <chat:ChatArea x:Name="ChatArea" IsVisible="{Binding IsConversationVisible}" />
+              <controls:DeferredContent IsVisible="{Binding IsEditorVisible}">
+                <DataTemplate><editor:ReadOnlyEditor /></DataTemplate>
+              </controls:DeferredContent>
+              <controls:DeferredContent IsVisible="{Binding IsChildSessionVisible}">
+                <DataTemplate><chat:ChildSessionDetail /></DataTemplate>
+              </controls:DeferredContent>
+            </Grid>
+
+            <Border Grid.Row="1" Grid.Column="3" Classes="resize-handle vertical" Tag="Preview" IsVisible="{Binding Layout.EffectivePreviewVisible}" />
+
+            <controls:DeferredContent x:Name="BrowserPreviewHost" Grid.Row="1" Grid.Column="4" IsVisible="{Binding Layout.EffectivePreviewVisible}">
+              <DataTemplate><preview:BrowserPreviewPane /></DataTemplate>
+            </controls:DeferredContent>
+
+            <Border Grid.Row="1" Grid.Column="5" Classes="resize-handle vertical" Tag="Review" IsVisible="{Binding Layout.EffectiveReviewVisible}" />
+
+            <controls:DeferredContent Grid.Row="1" Grid.Column="6" IsVisible="{Binding Layout.EffectiveChildSessionsVisible}">
+              <DataTemplate><review:ChildSessionsPanel /></DataTemplate>
+            </controls:DeferredContent>
+
+            <Border Grid.Row="2" Grid.ColumnSpan="7" Classes="resize-handle horizontal" Tag="BottomDrawer" IsVisible="{Binding Layout.DockedDrawerVisible}" />
+            <Border Grid.RowSpan="4" Grid.ColumnSpan="7" ZIndex="10" Background="{DynamicResource CanvasBrush}" Opacity="0.56"
+                    IsVisible="{Binding Layout.OverlayVisible}" PointerPressed="DismissOverlay" />
+            <Grid x:Name="ReviewLayer" Classes="review-layer" Classes.workspace-overlay="{Binding Layout.ReviewOverlay}"
+                  Classes.compact="{Binding Layout.CompactFooter}" RowDefinitions="Auto,*" IsVisible="{Binding Layout.ReviewSurfaceVisible}">
+              <Grid ColumnDefinitions="*,Auto" Margin="12,4" IsVisible="{Binding Layout.ReviewOverlay}">
+                <TextBlock Text="{DynamicResource LocMenuReview}" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="12" />
+                <Button x:Name="CloseReviewButton" Grid.Column="1" Classes="icon" Click="ToggleReview"
+                        AutomationProperties.Name="{DynamicResource LocCloseReview}" ToolTip.Tip="{DynamicResource LocCloseReview}">
+                  <svg:Svg Width="15" Height="15" Path="/Assets/icons/close.svg" Css="{DynamicResource IconSvgCss}" />
+                </Button>
+              </Grid>
+              <controls:DeferredContent x:Name="ReviewSidebarHost" Grid.Row="1" IsVisible="{Binding Layout.ReviewSurfaceVisible}">
+                <DataTemplate><review:AgentSidebar /></DataTemplate>
+              </controls:DeferredContent>
+            </Grid>
+
+            <Grid x:Name="DrawerLayer" Classes="drawer-layer" Classes.workspace-overlay="{Binding Layout.DrawerOverlay}">
+              <controls:DeferredContent IsVisible="{Binding Layout.EffectiveGitVisible}">
                 <DataTemplate>
                   <Border Classes="card" ClipToBounds="True" >
                     <review:GitViewer x:Name="GitViewer" VerticalAlignment="Stretch" />
                   </Border>                  
                 </DataTemplate>
               </controls:DeferredContent>
-              <controls:DeferredContent Height="{Binding Layout.EffectiveBottomDrawerHeight}" IsVisible="{Binding Layout.EffectiveProviderTraceVisible}">
+              <controls:DeferredContent IsVisible="{Binding Layout.EffectiveProviderTraceVisible}">
                 <DataTemplate>
                   <Border Classes="card"  ClipToBounds="True" >
                     <review:ProviderTraceViewer x:Name="ProviderTraceViewer" VerticalAlignment="Stretch" />
                   </Border>
                 </DataTemplate>
               </controls:DeferredContent>
-              <controls:DeferredContent Height="{Binding Layout.EffectiveBottomDrawerHeight}" IsVisible="{Binding Layout.EffectiveToolActivityVisible}">
+              <controls:DeferredContent IsVisible="{Binding Layout.EffectiveToolActivityVisible}">
                 <DataTemplate>
                   <Border Classes="card"  ClipToBounds="True" >
                     <review:ToolActivityViewer x:Name="ToolActivityViewer" VerticalAlignment="Stretch" />
                   </Border>                  
                 </DataTemplate>
               </controls:DeferredContent>
-              <controls:DeferredContent Height="{Binding Layout.EffectiveBottomDrawerHeight}" IsVisible="{Binding Layout.EffectiveTerminalVisible}">
+              <controls:DeferredContent IsVisible="{Binding Layout.EffectiveTerminalVisible}">
                 <DataTemplate>
                   <Border Classes="card"  ClipToBounds="True" >
                     <terminal:TerminalPanel x:Name="TerminalPanel" VerticalAlignment="Stretch" />
                   </Border>                  
                 </DataTemplate>
               </controls:DeferredContent>
-              <controls:DeferredContent Height="{Binding Layout.EffectiveBottomDrawerHeight}" IsVisible="{Binding Layout.EffectiveTurnDiffVisible}">
+              <controls:DeferredContent IsVisible="{Binding Layout.EffectiveTurnDiffVisible}">
                 <DataTemplate>
                   <Border Classes="card"  ClipToBounds="True" >
                     <review:TurnDiffViewer VerticalAlignment="Stretch" />
@@ -329,7 +374,7 @@
                 </Grid>
               </Grid>
             </Button>
-            <Button Classes="icon gutter" Classes.active="{Binding Layout.EffectiveReviewInspectorVisible}" Click="ToggleReview" ToolTip.Tip="{DynamicResource LocShowReview}" AutomationProperties.Name="{DynamicResource LocShowReview}">
+            <Button x:Name="ReviewGutterButton" Classes="icon gutter" Classes.active="{Binding Layout.ReviewSurfaceVisible}" Click="ToggleReview" ToolTip.Tip="{DynamicResource LocShowReview}" AutomationProperties.Name="{DynamicResource LocShowReview}">
               <Grid>
                 <svg:Svg Width="15" Height="15" Path="/Assets/icons/panel-right.svg" IsVisible="{Binding !Layout.ReviewVisible}" />
                 <svg:Svg Width="15" Height="15" Path="/Assets/icons/panel-right.svg" IsVisible="{Binding Layout.ReviewVisible}" />
@@ -345,35 +390,38 @@
           </StackPanel>
         </Grid>
 
-        <Grid Grid.Row="3" Height="20" MinHeight="20" ColumnDefinitions="*,Auto" Margin="12,0,12,0" VerticalAlignment="Center">
-          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Left" VerticalAlignment="Center" IsVisible="{Binding Git.IsAvailable}" Height="20">
-            <TextBlock Text="{Binding Git.FooterBranchText}" Classes="mono footer-status" FontSize="9" Foreground="{DynamicResource TextSecondaryBrush}" MaxWidth="180" TextTrimming="CharacterEllipsis" />
-            <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding Layout.WorkspaceStatusDetailsVisible}" Height="20" VerticalAlignment="Center">
-              <TextBlock Text="{Binding Git.ChangeSummary}" Classes="mono footer-status" FontSize="9" Foreground="{DynamicResource SuccessBrush}" IsVisible="{Binding Git.IsClean}" />
-              <TextBlock Text="{Binding Git.ChangeSummary}" Classes="mono footer-status" FontSize="9" Foreground="{DynamicResource WarningBrush}" IsVisible="{Binding Git.IsDirty}" />
-              <TextBlock Text="{Binding Git.Additions, StringFormat=+{0}}" Classes="mono footer-status" FontSize="9" Foreground="{DynamicResource SuccessBrush}" IsVisible="{Binding Git.IsReady}" />
-              <TextBlock Text="{Binding Git.Deletions, StringFormat=-{0}}" Classes="mono footer-status" FontSize="9" Foreground="{DynamicResource DangerBrush}" IsVisible="{Binding Git.IsReady}" />
+        <Grid Grid.Row="3" Height="22" MinHeight="22" ColumnDefinitions="Auto,*,Auto" Margin="12,0,12,0" VerticalAlignment="Center">
+          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Left" VerticalAlignment="Center" IsVisible="{Binding Git.IsAvailable}" Height="22">
+            <TextBlock Text="{Binding Git.FooterBranchText}" Classes="mono footer-status" Foreground="{DynamicResource TextSecondaryBrush}" MaxWidth="180" TextTrimming="CharacterEllipsis" />
+            <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding Layout.WorkspaceStatusDetailsVisible}" Height="22" VerticalAlignment="Center">
+              <TextBlock Text="{Binding Git.ChangeSummary}" Classes="mono footer-status" Foreground="{DynamicResource SuccessBrush}" IsVisible="{Binding Git.IsClean}" />
+              <TextBlock Text="{Binding Git.ChangeSummary}" Classes="mono footer-status" Foreground="{DynamicResource WarningBrush}" IsVisible="{Binding Git.IsDirty}" />
+              <TextBlock Text="{Binding Git.Additions, StringFormat=+{0}}" Classes="mono footer-status" Foreground="{DynamicResource SuccessBrush}" IsVisible="{Binding Git.IsReady}" />
+              <TextBlock Text="{Binding Git.Deletions, StringFormat=-{0}}" Classes="mono footer-status" Foreground="{DynamicResource DangerBrush}" IsVisible="{Binding Git.IsReady}" />
             </StackPanel>
           </StackPanel>
-          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsProjectOpen}" VerticalAlignment="Center" Height="20">
-            <TextBlock Text="{Binding ProviderTraffic.Text}" Classes="mono footer-status" FontSize="9" Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding IsProviderTrafficVisible}" ToolTip.Tip="{Binding ProviderTraffic.Details}" AutomationProperties.Name="{Binding ProviderTraffic.Details}" />
-            <StackPanel Orientation="Horizontal" Spacing="5" IsVisible="{Binding Remote.Configured}" Height="20" VerticalAlignment="Center" ToolTip.Tip="{Binding Remote.StatusText}" AutomationProperties.Name="{Binding Remote.StatusText}">
+          <Button x:Name="FooterReviewButton" Grid.Column="1" Classes="quiet" Click="ToggleReview" Content="{DynamicResource LocMenuReview}"
+                  HorizontalAlignment="Left" Margin="8,0" Padding="8,0" Height="22" MinHeight="0" FontSize="11"
+                  IsVisible="{Binding Layout.CompactFooter}" IsEnabled="{Binding HasSelectedSession}" />
+          <StackPanel Grid.Column="2" HorizontalAlignment="Right" Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsProjectOpen}" VerticalAlignment="Center" Height="22">
+            <TextBlock Text="{Binding ProviderTraffic.Text}" Classes="mono footer-status" Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding IsProviderTrafficVisible}" ToolTip.Tip="{Binding ProviderTraffic.Details}" AutomationProperties.Name="{Binding ProviderTraffic.Details}" />
+            <StackPanel Orientation="Horizontal" Spacing="5" IsVisible="{Binding Remote.Configured}" Height="22" VerticalAlignment="Center" ToolTip.Tip="{Binding Remote.StatusText}" AutomationProperties.Name="{Binding Remote.StatusText}">
               <Ellipse Width="7" Height="7" VerticalAlignment="Center" Fill="{DynamicResource SuccessBrush}" IsVisible="{Binding Remote.Connected}" />
               <Ellipse Width="7" Height="7" VerticalAlignment="Center" Fill="{DynamicResource TextMutedBrush}" IsVisible="{Binding !Remote.Connected}" />
-              <TextBlock Text="{Binding Remote.StatusText}" Classes="mono footer-status" FontSize="9" Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding Layout.WorkspaceStatusDetailsVisible}" />
+              <TextBlock Text="{Binding Remote.StatusText}" Classes="mono footer-status" Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding Layout.WorkspaceStatusDetailsVisible}" />
             </StackPanel>
-            <StackPanel Orientation="Horizontal" Spacing="5" IsVisible="{Binding Mcp.IsLoading}" Height="20" VerticalAlignment="Center" ToolTip.Tip="{Binding Mcp.LoadDetails}">
+            <StackPanel Orientation="Horizontal" Spacing="5" IsVisible="{Binding Mcp.IsLoading}" Height="22" VerticalAlignment="Center" ToolTip.Tip="{Binding Mcp.LoadDetails}">
               <svg:Svg Width="11" Height="11" Path="/Assets/icons/server.svg" Css="{DynamicResource IconSvgCss}" />
-              <TextBlock Text="{Binding Mcp.LoadText}" Classes="mono footer-status" FontSize="9" Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding Layout.WorkspaceStatusDetailsVisible}" />
+              <TextBlock Text="{Binding Mcp.LoadText}" Classes="mono footer-status" Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding Layout.WorkspaceStatusDetailsVisible}" />
               <ProgressBar Classes="mcp-progress" Minimum="0" Maximum="100" Value="{Binding Mcp.LoadPercent}" />
             </StackPanel>
-            <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsProjectOpen}" Height="20" VerticalAlignment="Center" ToolTip.Tip="{Binding RunningSessionText}" AutomationProperties.Name="{Binding RunningSessionText}">
+            <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsProjectOpen}" Height="22" VerticalAlignment="Center" ToolTip.Tip="{Binding RunningSessionText}" AutomationProperties.Name="{Binding RunningSessionText}">
               <controls:SCStatusDot Status="{Binding RunningSessionDotStatus}" />
-              <TextBlock Text="{Binding RunningSessionText}" Classes="mono footer-status" FontSize="9" Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding Layout.WorkspaceStatusDetailsVisible}" />
+              <TextBlock Text="{Binding RunningSessionText}" Classes="mono footer-status" Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding Layout.WorkspaceStatusDetailsVisible}" />
             </StackPanel>
-            <StackPanel Orientation="Horizontal" Spacing="5" IsVisible="{Binding HasWaitingSessions}" Height="20" VerticalAlignment="Center" ToolTip.Tip="{Binding WaitingSessionText}" AutomationProperties.Name="{Binding WaitingSessionText}">
+            <StackPanel Orientation="Horizontal" Spacing="5" IsVisible="{Binding HasWaitingSessions}" Height="22" VerticalAlignment="Center" ToolTip.Tip="{Binding WaitingSessionText}" AutomationProperties.Name="{Binding WaitingSessionText}">
               <svg:Svg Width="10" Height="10" Path="/Assets/icons/message.svg" Css="{DynamicResource WarningSvgCss}" />
-              <TextBlock Text="{Binding WaitingSessionText}" Classes="mono footer-status" FontSize="9" Foreground="{DynamicResource WarningBrush}" IsVisible="{Binding Layout.WorkspaceStatusDetailsVisible}" />
+              <TextBlock Text="{Binding WaitingSessionText}" Classes="mono footer-status" Foreground="{DynamicResource WarningBrush}" IsVisible="{Binding Layout.WorkspaceStatusDetailsVisible}" />
             </StackPanel>
           </StackPanel>
         </Grid>
@@ -383,14 +431,28 @@
                       DialogWidth="860"
                       IsOpen="False"
                       HideClose="True"
-                      PrimaryButtonText="{DynamicResource LocSendMessage}"
+                      SizeChanged="SizeExpandedComposer"
+                      PrimaryButtonText="{Binding ComposerSendLabel}"
+                      PrimaryEnabled="{Binding CanSubmit}"
                       SecondaryButtonText="{DynamicResource LocClose}"
                       PrimaryAction="SubmitExpandedComposer"
                       SecondaryAction="CloseExpandedComposer"
                       CloseRequested="CloseExpandedComposer">
-      <Grid RowDefinitions="*,Auto" MinHeight="700" Margin="0,4,0,0">
+      <controls:SCModal.AdditionalAction>
+        <Button x:Name="ExpandedComposerStop"
+                Classes="compact sc-button danger"
+                Background="{DynamicResource DangerSurfaceBrush}"
+                Content="{DynamicResource LocStopTurn}"
+                IsVisible="{Binding IsTurnActive}"
+                ToolTip.Tip="{DynamicResource LocStopKeepDraft}"
+                Click="StopExpandedTurn" />
+      </controls:SCModal.AdditionalAction>
+      <Grid RowDefinitions="*,Auto" Margin="0,4,0,10">
         <TextBox x:Name="ExpandedComposerInput"
                  Classes="expanded-composer-input"
+                 Text="{Binding ComposerText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                 IsEnabled="{Binding CanCompose}"
+                 AutomationProperties.Name="{DynamicResource LocExpandedComposer}"
                  AcceptsReturn="True"
                  TextWrapping="Wrap"
                  FontSize="14"
@@ -399,19 +461,20 @@
                  BorderBrush="{DynamicResource BorderBrush}"
                  BorderThickness="1"
                  CornerRadius="10"
-                 Padding="18"
-                 TextChanged="ExpandedComposerChanged">
+                 Padding="18">
           <TextBox.Resources>
             <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="{DynamicResource BorderColor}" />
           </TextBox.Resources>
         </TextBox>
-        <TextBlock x:Name="ExpandedComposerCount"
-                   Grid.Row="1"
-                   HorizontalAlignment="Left"
-                   Margin="0,8,0,0"
-                   Classes="mono"
-                   FontSize="11"
-                   Foreground="{DynamicResource TextSecondaryBrush}" />
+        <WrapPanel Grid.Row="1" Margin="0,8,0,0">
+          <TextBlock x:Name="ExpandedComposerCount"
+                     Text="{Binding ComposerCharacterCount}" Classes="mono" Margin="0,0,8,0"
+                     FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+          <TextBlock Text="{DynamicResource LocUnsupportedDraftImages}" IsVisible="{Binding HasUnsupportedDraftImages}"
+                     FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource WarningBrush}" />
+          <TextBlock Text="{Binding ComposerCredentialHint}" IsVisible="{Binding IsModelUnavailable}"
+                     FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource WarningBrush}" />
+        </WrapPanel>
       </Grid>
     </controls:SCModal>
 

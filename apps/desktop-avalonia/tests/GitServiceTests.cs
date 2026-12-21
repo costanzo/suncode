@@ -86,6 +86,8 @@ public sealed class GitServiceTests
         Assert.Equal((1, 0), (all.Additions, all.Deletions));
         Assert.Equal((1, 1), (staged.Additions, staged.Deletions));
         Assert.Equal((2, 1), (unstaged.Additions, unstaged.Deletions));
+        Assert.Equal(new GitOutputParser.Numbers(staged.Additions, staged.Deletions, false), file.StagedStats);
+        Assert.Equal(new GitOutputParser.Numbers(unstaged.Additions, unstaged.Deletions, false), file.UnstagedStats);
         Assert.Equal(2, all.Hunks[0].Lines.Last().NewLine);
     }
 

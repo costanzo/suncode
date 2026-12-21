@@ -7,7 +7,10 @@ public sealed record SCComboBoxItem(string Label, object? Value = null, string? 
     public override string ToString() => Label;
 }
 
-public sealed record SCComboBoxGroup(string Label, IReadOnlyList<SCComboBoxItem> Items);
+public sealed record SCComboBoxGroup(string Label, IReadOnlyList<SCComboBoxItem> Items, string? SecondaryText = null)
+{
+    public bool HasSecondaryText => !string.IsNullOrWhiteSpace(SecondaryText);
+}
 
 public sealed class SCComboBoxGroupOption : System.ComponentModel.INotifyPropertyChanged
 {

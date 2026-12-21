@@ -66,6 +66,8 @@ public sealed class WorkspaceLayoutViewModel : ObservableObject
     private double _bottomDrawerHeight = DefaultBottomDrawerHeight;
     private double _archivedDrawerHeight = 300;
     private bool _archivedDrawerOpen;
+    private bool _reviewOverlay;
+    private bool _drawerOverlay;
 
     internal WorkspaceLayoutViewModel(IViewModelHost host) => _host = host;
 
@@ -113,17 +115,58 @@ public sealed class WorkspaceLayoutViewModel : ObservableObject
     public bool EffectiveReviewVisible => !PreviewVisible && (ReviewVisible || ChildSessionsVisible) && _layoutWidth > ReviewPaneBreakpoint && ReviewPaneWidth >= MinimumReviewPaneWidth;
     public bool EffectiveChildSessionsVisible => ChildSessionsVisible && EffectiveReviewVisible;
     public bool EffectiveReviewInspectorVisible => ReviewVisible && EffectiveReviewVisible;
-    public bool EffectiveGitVisible => GitVisible && _layoutWidth > CompactWorkspaceBreakpoint && CanShowBottomDrawer;
-    public bool EffectiveProviderTraceVisible => ProviderTraceVisible && _layoutWidth > CompactWorkspaceBreakpoint && CanShowBottomDrawer;
-    public bool EffectiveToolActivityVisible => ToolActivityVisible && _layoutWidth > CompactWorkspaceBreakpoint && CanShowBottomDrawer;
-    public bool EffectiveTerminalVisible => TerminalVisible && _layoutWidth > CompactWorkspaceBreakpoint && CanShowBottomDrawer;
-    public bool EffectiveTurnDiffVisible => TurnDiffVisible && _layoutWidth > CompactWorkspaceBreakpoint && CanShowBottomDrawer;
+    // An explicit request can temporarily reveal a collapsed surface without
+    // replacing the saved right pane or opening a drawer just because we resized.
+    public bool ReviewCollapsed => _layoutWidth <= ReviewPaneBreakpoint;
+    public bool ReviewOverlay => _reviewOverlay;
+    public bool DrawerOverlay => _drawerOverlay;
+    public bool OverlayVisible => ReviewOverlay || DrawerOverlay;
+    public bool ReviewSurfaceVisible => EffectiveReviewInspectorVisible || ReviewOverlay;
+    public bool CompactFooter => !WorkspaceGuttersVisible;
+
+    private void SetOverlay(bool review = false, bool drawer = false)
+    {
+        if (_reviewOverlay == review && _drawerOverlay == drawer) return;
+        _reviewOverlay = review;
+        _drawerOverlay = drawer;
+        OnPropertyChanged(nameof(ReviewOverlay));
+        OnPropertyChanged(nameof(DrawerOverlay));
+        OnPropertyChanged(nameof(OverlayVisible));
+        NotifyResponsiveLayoutChanged();
+    }
+
+    internal bool DismissOverlay()
+    {
+        if (!OverlayVisible) return false;
+        SetOverlay();
+        return true;
+    }
+
+    internal void ShowReview()
+    {
+        if (ReviewCollapsed)
+        {
+            SetOverlay(review: true);
+            return;
+        }
+        RestoreReviewWidthIfCollapsed();
+        PreviewVisible = false;
+        ReviewVisible = true;
+    }
+
+    public bool EffectiveGitVisible => GitVisible && (WorkspaceGuttersVisible || DrawerOverlay) && CanShowBottomDrawer;
+    public bool EffectiveProviderTraceVisible => ProviderTraceVisible && (WorkspaceGuttersVisible || DrawerOverlay) && CanShowBottomDrawer;
+    public bool EffectiveToolActivityVisible => ToolActivityVisible && (WorkspaceGuttersVisible || DrawerOverlay) && CanShowBottomDrawer;
+    public bool EffectiveTerminalVisible => TerminalVisible && (WorkspaceGuttersVisible || DrawerOverlay) && CanShowBottomDrawer;
+    public bool EffectiveTurnDiffVisible => TurnDiffVisible && (WorkspaceGuttersVisible || DrawerOverlay) && CanShowBottomDrawer;
     private bool CanShowBottomDrawer => BottomDrawerHeight >= MinimumBottomDrawerHeight;
     // The tallest drawer that still leaves the title bar, gap, minimum
     // workspace, and footer on screen.
     internal double MaxBottomDrawerHeight => Math.Max(
-        MinimumBottomDrawerHeight, _layoutHeight - 36d - 4d - MinimumWorkspaceHeight - 20d);
-    public double EffectiveBottomDrawerHeight => Math.Min(BottomDrawerHeight, MaxBottomDrawerHeight);
+        MinimumBottomDrawerHeight, _layoutHeight - 36d - 4d - MinimumWorkspaceHeight - 22d);
+    public GridLength BottomDrawerRowHeight => new(DockedDrawerVisible
+        ? Math.Min(BottomDrawerHeight, MaxBottomDrawerHeight)
+        : 0);
     public bool WorkspaceGuttersVisible => _layoutWidth > CompactWorkspaceBreakpoint;
     public bool WorkspaceStatusDetailsVisible => _layoutWidth > CompactWorkspaceBreakpoint;
     public bool EffectivePreviewVisible => PreviewVisible && _host.SelectedProject is not null && PreviewPaneWidth >= MinimumPreviewPanelWidth;
@@ -143,14 +186,18 @@ public sealed class WorkspaceLayoutViewModel : ObservableObject
     private double PreviewRowWidth => _layoutWidth - 2 * WorkspaceGutterWidth.Value - NavigationWidth.Value - NavigationGap.Value - 4;
     private double MaxPreviewPanelWidth => Math.Max(MinimumPreviewPanelWidth, PreviewRowWidth - MinimumPreviewConversationWidth);
     private double EffectivePreviewPanelWidth => Math.Min(MaxPreviewPanelWidth, PreviewPaneWidth);
-    public GridLength BottomDrawerGap => EffectiveGitVisible || EffectiveProviderTraceVisible || EffectiveToolActivityVisible || EffectiveTerminalVisible || EffectiveTurnDiffVisible ? new GridLength(4) : new GridLength(0);
+    public bool DockedDrawerVisible => !DrawerOverlay && (EffectiveGitVisible || EffectiveProviderTraceVisible || EffectiveToolActivityVisible || EffectiveTerminalVisible || EffectiveTurnDiffVisible);
+    public GridLength BottomDrawerGap => DockedDrawerVisible ? new GridLength(4) : new GridLength(0);
     public GridLength GitFileListWidth => new(Math.Min(260, Math.Max(230, (_layoutWidth - 80) * 0.24)));
 
     public void UpdateLayoutSize(double width, double height)
     {
         _layoutWidth = width;
         _layoutHeight = height;
-        NotifyResponsiveLayoutChanged();
+        if ((ReviewOverlay && !ReviewCollapsed) || (DrawerOverlay && WorkspaceGuttersVisible))
+            DismissOverlay();
+        else
+            NotifyResponsiveLayoutChanged();
         OnPropertyChanged(nameof(GitFileListWidth));
     }
 
@@ -194,6 +241,11 @@ public sealed class WorkspaceLayoutViewModel : ObservableObject
     /// </summary>
     internal bool ToggleReview()
     {
+        if (ReviewCollapsed)
+        {
+            SetOverlay(review: !ReviewOverlay);
+            return false;
+        }
         RestoreReviewWidthIfCollapsed();
         return ToggleReviewDestination();
     }
@@ -249,7 +301,7 @@ public sealed class WorkspaceLayoutViewModel : ObservableObject
     /// </summary>
     internal bool ToggleBottomDrawer(WorkspaceBottomDrawer drawer)
     {
-        var open = !IsBottomDrawerVisible(drawer);
+        var open = !IsBottomDrawerVisible(drawer) || (!WorkspaceGuttersVisible && !DrawerOverlay);
         if (!open)
         {
             SetBottomDrawerVisible(drawer, false);
@@ -268,6 +320,7 @@ public sealed class WorkspaceLayoutViewModel : ObservableObject
         {
             if (other != drawer) SetBottomDrawerVisible(other, false);
         }
+        SetOverlay(drawer: !WorkspaceGuttersVisible);
     }
 
     internal void CloseBottomDrawers()
@@ -381,6 +434,8 @@ public sealed class WorkspaceLayoutViewModel : ObservableObject
 
     private void NotifyReviewLayoutChanged()
     {
+        OnPropertyChanged(nameof(ReviewCollapsed));
+        OnPropertyChanged(nameof(ReviewSurfaceVisible));
         OnPropertyChanged(nameof(EffectiveReviewVisible));
         OnPropertyChanged(nameof(EffectiveReviewInspectorVisible));
         OnPropertyChanged(nameof(EffectiveChildSessionsVisible));
@@ -397,8 +452,10 @@ public sealed class WorkspaceLayoutViewModel : ObservableObject
         OnPropertyChanged(nameof(EffectiveToolActivityVisible));
         OnPropertyChanged(nameof(EffectiveTerminalVisible));
         OnPropertyChanged(nameof(EffectiveTurnDiffVisible));
-        OnPropertyChanged(nameof(EffectiveBottomDrawerHeight));
+        OnPropertyChanged(nameof(BottomDrawerRowHeight));
+        OnPropertyChanged(nameof(DockedDrawerVisible));
         OnPropertyChanged(nameof(BottomDrawerGap));
+        OnPropertyChanged(nameof(CompactFooter));
         OnPropertyChanged(nameof(WorkspaceGuttersVisible));
         OnPropertyChanged(nameof(WorkspaceGutterWidth));
         OnPropertyChanged(nameof(WorkspaceGutterGap));
@@ -407,8 +464,11 @@ public sealed class WorkspaceLayoutViewModel : ObservableObject
 
     private void NotifyDrawerLayoutChanged(string effectivePropertyName)
     {
+        if (DrawerOverlay && !GitVisible && !ProviderTraceVisible && !ToolActivityVisible && !TerminalVisible && !TurnDiffVisible)
+            DismissOverlay();
         OnPropertyChanged(effectivePropertyName);
-        OnPropertyChanged(nameof(EffectiveBottomDrawerHeight));
+        OnPropertyChanged(nameof(BottomDrawerRowHeight));
+        OnPropertyChanged(nameof(DockedDrawerVisible));
         OnPropertyChanged(nameof(BottomDrawerGap));
     }
 }

@@ -41,22 +41,8 @@ public sealed partial class DesktopViewModel
         Layout.PropertyChanged += OnLayoutPropertyChanged;
         ContextUsage = new ContextUsageViewModel(() => SelectedModel);
         _conversationDurationTimer.Tick += ConversationDurationTick;
-        ComposerAttachments.CollectionChanged += (_, _) =>
-        {
-            OnPropertyChanged(nameof(ComposerBottomClearance));
-            OnPropertyChanged(nameof(CanSubmit));
-            OnPropertyChanged(nameof(HasComposerInput));
-            OnPropertyChanged(nameof(IsComposerStopAction));
-            OnPropertyChanged(nameof(IsComposerSendAction));
-            OnPropertyChanged(nameof(IsComposerActionEnabled));
-            OnPropertyChanged(nameof(ComposerSubmitLabel));
-        };
-        QueuedInputs.CollectionChanged += (_, _) =>
-        {
-            OnPropertyChanged(nameof(HasQueuedInputs));
-            OnPropertyChanged(nameof(ComposerPanelHeight));
-            OnPropertyChanged(nameof(ComposerBottomClearance));
-        };
+        ComposerAttachments.CollectionChanged += (_, _) => NotifyComposerActionsChanged();
+        QueuedInputs.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasQueuedInputs));
         AttachSessionCollectionListeners();
     }
 
@@ -215,7 +201,7 @@ public sealed partial class DesktopViewModel
     // actually shown; the browser preview or a narrow window can hide it
     private void OnLayoutPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is not (nameof(WorkspaceLayoutViewModel.EffectiveReviewInspectorVisible) or nameof(WorkspaceLayoutViewModel.EffectiveChildSessionsVisible))) return;
+        if (e.PropertyName is not (nameof(WorkspaceLayoutViewModel.ReviewSurfaceVisible) or nameof(WorkspaceLayoutViewModel.EffectiveChildSessionsVisible))) return;
         OnPropertyChanged(nameof(ReviewGutterAttention));
         OnPropertyChanged(nameof(ChildSessionsGutterAttention));
     }

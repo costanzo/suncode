@@ -8,7 +8,6 @@
              x:DataType="vm:DesktopViewModel"
              DragDrop.AllowDrop="True"
              ClipToBounds="False"
-             Height="{Binding ComposerPanelHeight}"
              Margin="0"
              VerticalAlignment="Bottom"
              ZIndex="2">
@@ -39,9 +38,6 @@
       <Setter Property="MinHeight" Value="52" />
       <Setter Property="VerticalContentAlignment" Value="Top" />
       <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-    </Style>
-    <Style Selector="TextBox.composer-input.unavailable">
-      <Setter Property="Margin" Value="0,20,0,0" />
     </Style>
     <Style Selector="TextBox.composer-input:disabled">
       <Setter Property="Background" Value="Transparent" />
@@ -82,7 +78,7 @@
       <Setter Property="CornerRadius" Value="6" />
       <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
     </Style>
-    <Style Selector="controls|SCGroupComboBox.composer-option Button">
+    <Style Selector="controls|SCGroupComboBox.composer-option Button#GroupedButton">
       <Setter Property="Height" Value="24" />
       <Setter Property="MinHeight" Value="24" />
       <Setter Property="Padding" Value="8,0" />
@@ -125,8 +121,10 @@
     </Style>
   </UserControl.Styles>
 
-  <Grid RowDefinitions="Auto,*">
+  <Grid RowDefinitions="Auto,Auto,Auto,Auto">
     <Border Grid.Row="0"
+            x:Name="QueuePanel"
+            MaxHeight="180"
             Margin="24,8,24,0"
             Padding="12,8"
             Background="{DynamicResource SurfaceBrush}"
@@ -134,25 +132,23 @@
             BorderThickness="1"
             CornerRadius="6"
             IsVisible="{Binding HasQueuedInputs}">
-      <StackPanel Spacing="6">
-        <Grid ColumnDefinitions="*,Auto,Auto">
+      <Grid RowDefinitions="Auto,*" RowSpacing="6">
+        <Grid ColumnDefinitions="*,Auto">
           <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
             <svg:Svg Width="12" Height="12" Path="/Assets/icons/message.svg" Css="{DynamicResource IconSvgCss}" />
-            <TextBlock Text="Up next" FontSize="11" FontWeight="SemiBold" />
+            <TextBlock Text="{DynamicResource LocQueueUpNext}" FontSize="11" FontWeight="SemiBold" />
             <TextBlock Text="{Binding QueuedInputs.Count}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
-            <TextBlock Text="After this turn" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" />
+            <TextBlock Text="{DynamicResource LocQueueAfterTurn}" IsVisible="{Binding IsTurnActive}" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" />
+            <TextBlock Text="{DynamicResource LocQueuePending}" IsVisible="{Binding !IsTurnActive}" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" />
           </StackPanel>
-          <Button Grid.Column="1" Classes="quiet" Padding="4,2" Click="UndoRemoveQueuedInput" IsVisible="{Binding HasRemovedQueuedInput}" ToolTip.Tip="Undo remove">
-            <TextBlock Text="Undo" FontSize="10" />
-          </Button>
-          <Button Grid.Column="2" Width="24" Height="24" MinWidth="24" MinHeight="24" Padding="5" Classes="quiet" Click="ToggleQueueCollapsed" ToolTip.Tip="{Binding QueueCollapseLabel}" AutomationProperties.Name="{Binding QueueCollapseLabel}">
+          <Button Grid.Column="1" Width="24" Height="24" MinWidth="24" MinHeight="24" Padding="5" Classes="quiet" Click="ToggleQueueCollapsed" ToolTip.Tip="{Binding QueueCollapseLabel}" AutomationProperties.Name="{Binding QueueCollapseLabel}">
             <Grid>
               <svg:Svg Width="12" Height="12" Path="/Assets/icons/arrow-down.svg" Css="{DynamicResource IconSvgCss}" IsVisible="{Binding !QueuedInputsCollapsed}" />
               <svg:Svg Width="12" Height="12" Path="/Assets/icons/arrow-up.svg" Css="{DynamicResource IconSvgCss}" IsVisible="{Binding QueuedInputsCollapsed}" />
             </Grid>
           </Button>
         </Grid>
-        <ScrollViewer MaxHeight="180" IsVisible="{Binding !QueuedInputsCollapsed}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <ScrollViewer Grid.Row="1" IsVisible="{Binding !QueuedInputsCollapsed}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
           <ItemsControl ItemsSource="{Binding QueuedInputs}">
             <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
@@ -161,17 +157,17 @@
                   <TextBlock Grid.RowSpan="2" Text="{Binding Position}" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Top" />
                   <TextBlock Grid.Column="1" Text="{Binding PreviewText}" MaxLines="{Binding VisibleLineLimit}" TextTrimming="CharacterEllipsis" TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
                   <StackPanel Grid.Column="2" Grid.RowSpan="4" Orientation="Horizontal" Spacing="3" VerticalAlignment="Top">
-                    <Button Classes="quiet" Padding="6,2" Click="SteerQueuedInput" IsEnabled="{Binding CanSteer}" ToolTip.Tip="Include at the next model request">
+                    <Button Classes="quiet" Padding="6,2" Click="SteerQueuedInput" IsEnabled="{Binding CanSteer}" ToolTip.Tip="{DynamicResource LocQueueSteerHint}">
                       <TextBlock Text="{Binding SteeringActionText}" FontSize="10" />
                     </Button>
-                    <Button Width="22" Height="22" MinWidth="22" MinHeight="22" Padding="4" Classes="quiet" Click="TakeQueuedInput" ToolTip.Tip="Take back and edit" AutomationProperties.Name="Take back and edit queued message">
+                    <Button Width="22" Height="22" MinWidth="22" MinHeight="22" Padding="4" Classes="quiet" Click="TakeQueuedInput" ToolTip.Tip="{DynamicResource LocQueueEdit}" AutomationProperties.Name="{DynamicResource LocQueueEdit}">
                       <svg:Svg Width="12" Height="12" Path="/Assets/icons/edit.svg" Css="{DynamicResource IconSvgCss}" />
                     </Button>
-                    <Button Width="22" Height="22" MinWidth="22" MinHeight="22" Padding="4" Classes="quiet" Click="RemoveQueuedInput" ToolTip.Tip="Remove from queue" AutomationProperties.Name="Remove queued message">
+                    <Button Width="22" Height="22" MinWidth="22" MinHeight="22" Padding="4" Classes="quiet" Click="RemoveQueuedInput" ToolTip.Tip="{DynamicResource LocQueueRemove}" AutomationProperties.Name="{DynamicResource LocQueueRemove}">
                       <svg:Svg Width="12" Height="12" Path="/Assets/icons/close.svg" Css="{DynamicResource IconSvgCss}" />
                     </Button>
                   </StackPanel>
-                  <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding ModeText}" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" />
+                  <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding ModeText}" FontSize="10" TextWrapping="Wrap" Foreground="{DynamicResource TextMutedBrush}" />
                   <Button Grid.Row="2" Grid.Column="1" Classes="quiet" HorizontalAlignment="Left" Padding="0" Click="ToggleQueuedInputText" IsVisible="{Binding HasLongText}">
                     <TextBlock Text="{Binding DisclosureText}" FontSize="10" TextDecorations="Underline" />
                   </Button>
@@ -191,13 +187,24 @@
             </ItemsControl.ItemTemplate>
           </ItemsControl>
         </ScrollViewer>
-      </StackPanel>
+      </Grid>
     </Border>
 
-    <Grid Grid.Row="1">
-    <ItemsControl x:Name="AttachmentStrip"
+    <Border Grid.Row="1" x:Name="QueueUndoNotice" IsVisible="{Binding HasRemovedQueuedInput}"
+            Margin="24,6,24,0" Padding="10,3" Background="{DynamicResource SurfaceBrush}"
+            BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="6">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock Text="{DynamicResource LocQueueRemoved}" FontSize="11" VerticalAlignment="Center"
+                   AutomationProperties.LiveSetting="Polite" Foreground="{DynamicResource TextSecondaryBrush}" />
+        <Button Grid.Column="1" x:Name="QueueUndoButton" Classes="quiet" Padding="6,2" MinHeight="22"
+                Click="UndoRemoveQueuedInput" ToolTip.Tip="{DynamicResource LocQueueRestore}"
+                Content="{DynamicResource LocMenuUndo}" FontSize="11" />
+      </Grid>
+    </Border>
+
+    <ItemsControl Grid.Row="2" x:Name="AttachmentStrip"
                   ItemsSource="{Binding ComposerAttachments}"
-                  Margin="28,-46,0,0"
+                  Margin="28,6,0,-20"
                   VerticalAlignment="Top"
                   HorizontalAlignment="Left"
                   ZIndex="3">
@@ -241,7 +248,7 @@
     </ItemsControl.ItemTemplate>
     </ItemsControl>
 
-    <Border x:Name="ComposerSurface"
+    <Border Grid.Row="3" x:Name="ComposerSurface"
             Classes="composer-surface" Classes.unavailable="{Binding IsModelUnavailable}"
           Margin="24,14,24,10"
           Padding="16,12,12,5"
@@ -249,19 +256,22 @@
           Background="{DynamicResource ComposerBrush}"
           BorderThickness="1"
           BoxShadow="0 6 14 0 #57000000">
-    <Grid RowDefinitions="*,Auto" ColumnDefinitions="*,Auto">
-      <TextBlock Grid.Row="0"
-                 Grid.ColumnSpan="2"
-                 Classes="composer-status"
-                 Text="{DynamicResource LocConfigureApiKey}"
-                 IsVisible="{Binding IsModelUnavailable}"
-                 VerticalAlignment="Top" />
+    <Grid RowDefinitions="Auto,Auto,Auto">
+      <WrapPanel Grid.Row="0" IsVisible="{Binding IsModelUnavailable}">
+        <TextBlock Classes="composer-status" Text="{Binding ComposerCredentialHint}" TextWrapping="Wrap"
+                   VerticalAlignment="Center" Margin="0,0,5,0" />
+        <Button x:Name="ConfigureKeyButton" Classes="quiet" Padding="5,2" MinHeight="22" FontSize="11"
+                Click="ConfigureProvider" Content="{DynamicResource LocComposerConfigureKey}" />
+        <Button x:Name="SwitchModelButton" Classes="quiet" Padding="5,2" MinHeight="22" FontSize="11"
+                Click="SwitchModel" IsEnabled="{Binding CanChooseModel}" Content="{DynamicResource LocComposerSwitchModel}" />
+      </WrapPanel>
+      <TextBlock Grid.Row="0" Classes="composer-status" TextWrapping="Wrap"
+                 Text="{DynamicResource LocUnsupportedDraftImages}" IsVisible="{Binding HasUnsupportedDraftImages}" />
       <TextBox x:Name="ComposerInput"
                Classes="composer-input"
-               Classes.unavailable="{Binding IsModelUnavailable}"
-               Grid.Row="0"
-               Grid.ColumnSpan="2"
-               Text="{Binding ComposerText, UpdateSourceTrigger=PropertyChanged}"
+               Grid.Row="1"
+               Height="54"
+               Text="{Binding ComposerText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                Margin="0,0,0,5"
                PlaceholderText="{Binding ComposerPlaceholder}"
                AcceptsReturn="True"
@@ -276,11 +286,11 @@
         </TextBox.Resources>
       </TextBox>
 
-      <StackPanel Grid.Row="1"
-                  Grid.Column="0"
+      <Grid Grid.Row="2" ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="6">
+      <StackPanel Grid.Column="0"
                   Orientation="Horizontal"
                   Spacing="4">
-        <Button Width="24"
+        <Button x:Name="AddAttachmentButton" Width="24"
                 Height="24"
                 MinHeight="24"
                 Padding="5"
@@ -292,7 +302,7 @@
           <svg:Svg Path="/Assets/icons/plus.svg" Css="{DynamicResource IconSvgCss}" />
         </Button>
 
-        <Button Width="24"
+        <Button x:Name="ExpandComposerButton" Width="24"
                 Height="24"
                 MinHeight="24"
                 Padding="0"
@@ -305,15 +315,19 @@
         </Button>
       </StackPanel>
 
-      <StackPanel VerticalAlignment="Bottom"
-                  HorizontalAlignment="Right"
-                  Grid.Row="1"
-                  Grid.Column="1"
-                  Orientation="Horizontal"
-                  Spacing="6">
-        <controls:SCGroupComboBox x:Name="ModelSelector"
-                             Width="136"
-                             MinWidth="136"
+        <Button Grid.Column="1" x:Name="DraftStopButton" Classes="danger"
+                Height="24" MinHeight="24" MinWidth="24" Padding="5,0"
+                Background="{DynamicResource DangerSurfaceBrush}"
+                IsVisible="{Binding ShowDraftStop}" Click="StopTurn"
+                ToolTip.Tip="{DynamicResource LocStopKeepDraft}" AutomationProperties.Name="{DynamicResource LocStopTurn}">
+          <StackPanel Orientation="Horizontal" Spacing="4">
+            <Border Width="8" Height="8" CornerRadius="1.5" Background="{DynamicResource DangerBrush}" />
+            <TextBlock x:Name="DraftStopLabel" Text="{DynamicResource LocStop}" Foreground="{DynamicResource DangerBrush}"
+                       FontSize="11" FontWeight="SemiBold" />
+          </StackPanel>
+        </Button>
+        <controls:SCGroupComboBox Grid.Column="2" x:Name="ModelSelector"
+                             HorizontalAlignment="Right"
                              MaxWidth="136"
                              Height="24"
                              MinHeight="24"
@@ -324,7 +338,7 @@
                              ToolTip.Tip="{DynamicResource LocChooseModel}"
                              SelectionChanged="ModelSelectionChanged" />
 
-        <controls:SCFlatComboBox x:Name="ReasoningSelector"
+        <controls:SCFlatComboBox Grid.Column="3" x:Name="ReasoningSelector"
                              Width="76"
                              Height="24"
                              MinHeight="24"
@@ -335,7 +349,7 @@
                              ToolTip.Tip="{DynamicResource LocReasoningEffort}"
                              SelectionChanged="ReasoningSelectionChanged" />
 
-        <Button Width="24"
+        <Button Grid.Column="4" x:Name="ComposerPrimaryButton" Width="24"
                 Height="24"
                 MinHeight="24"
                 CornerRadius="12"
@@ -344,6 +358,7 @@
                 Classes.danger="{Binding IsComposerStopAction}"
                 Click="ComposerAction"
                 IsEnabled="{Binding IsComposerActionEnabled}"
+                AutomationProperties.Name="{Binding ComposerSubmitLabel}"
                 ToolTip.Tip="{Binding ComposerSubmitLabel}">
           <Grid Width="10" Height="10">
             <svg:Svg Path="/Assets/icons/arrow-up.svg"
@@ -356,9 +371,8 @@
                     IsVisible="{Binding IsComposerStopAction}" />
           </Grid>
         </Button>
-      </StackPanel>
+      </Grid>
     </Grid>
     </Border>
-    </Grid>
   </Grid>
 </UserControl>

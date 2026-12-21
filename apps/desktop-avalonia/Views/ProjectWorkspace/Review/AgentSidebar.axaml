@@ -20,8 +20,25 @@
     <Style Selector="svg|Svg.todo-marker.cancelled">
       <Setter Property="Css" Value="{DynamicResource DangerSvgCss}" />
     </Style>
-    <Style Selector="Border.context-usage">
+    <Style Selector="svg|Svg.review-chevron.expanded">
+      <Setter Property="RenderTransform" Value="rotate(90deg)" />
+    </Style>
+    <Style Selector="TextBlock.context-usage-percent">
+      <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+    </Style>
+    <Style Selector="TextBlock.context-usage-percent.unknown">
+      <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+    </Style>
+    <Style Selector="Border.review-failure">
+      <Setter Property="Background" Value="{DynamicResource DangerSurfaceBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource DangerBorderBrush}" />
+    </Style>
+    <Style Selector="Border.review-failure.denied">
       <Setter Property="Background" Value="{DynamicResource SurfaceRaisedBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+    </Style>
+    <Style Selector="Border.context-usage">
+      <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="6" />
@@ -70,7 +87,7 @@
     </Style>
     <!-- Turn change rows highlight only the path on hover, without a row fill. -->
     <Style Selector="Button.turn-change-row">
-      <Setter Property="MinHeight" Value="24"/>
+      <Setter Property="MinHeight" Value="30"/>
       <Setter Property="Padding" Value="0,3"/>
       <Setter Property="CornerRadius" Value="0"/>
       <Setter Property="Background" Value="Transparent"/>
@@ -117,96 +134,48 @@
     <ScrollViewer HorizontalScrollBarVisibility="Disabled">
       <StackPanel Margin="12,14" Spacing="12">
         <Grid ColumnDefinitions="*,Auto" MinHeight="24" Margin="0,0,0, -2">
-          <TextBlock x:Name="ReviewHeading" Focusable="True" Text="{Binding ReviewHeadingText}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <TextBlock x:Name="ReviewHeading" Focusable="True" AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" Text="{Binding ReviewHeadingText}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
           <controls:SCStatusDot Grid.Column="1" Status="{Binding ReviewStatusState}" ToolTip.Tip="{Binding ReviewStatusText}" />
         </Grid>
-        <Border Classes="context-usage"
-                Classes.warning="{Binding ContextUsage.IsWarning}"
-                Classes.danger="{Binding ContextUsage.IsDanger}"
-                Classes.unknown="{Binding ContextUsage.IsUnknown}"
-                IsVisible="{Binding HasSelectedSession}"
-                Padding="10,9,10,10">
-          <StackPanel Spacing="7">
-            <ToggleButton Classes="context-usage-toggle"
-                          IsChecked="{Binding ContextUsage.Expanded, Mode=TwoWay}"
-                          AutomationProperties.Name="{DynamicResource LocContextWindow}"
-                          AutomationProperties.HelpText="{DynamicResource LocContextWindowUsage}">
-              <Grid ColumnDefinitions="*,Auto,14" ColumnSpacing="8">
-                <StackPanel Spacing="3">
-                  <TextBlock Text="{DynamicResource LocContextWindow}" Classes="mono" FontSize="9" Foreground="{DynamicResource TextMutedBrush}" />
-                  <TextBlock Text="{Binding ContextUsage.Text}" Classes="mono" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
-                </StackPanel>
-                <TextBlock Grid.Column="1" Text="{Binding ContextUsage.PercentText}" Classes="mono context-usage-percent" Classes.warning="{Binding ContextUsage.IsWarning}" Classes.danger="{Binding ContextUsage.IsDanger}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
-                <svg:Svg Grid.Column="2" Width="12" Height="12" Path="/Assets/icons/chevron-right.svg" Css="{DynamicResource IconSvgCss}" VerticalAlignment="Center" />
-              </Grid>
-            </ToggleButton>
-            <ProgressBar Classes="context-usage"
-                         Classes.warning="{Binding ContextUsage.IsWarning}"
-                         Classes.danger="{Binding ContextUsage.IsDanger}"
-                         Minimum="0"
-                         Maximum="100"
-                         Value="{Binding ContextUsage.Percent}"
-                         AutomationProperties.Name="{DynamicResource LocContextWindowUsage}" />
-            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="4" IsVisible="{Binding ContextUsage.Expanded}">
-              <TextBlock Text="{DynamicResource LocInput}" Classes="mono" FontSize="9" Foreground="{DynamicResource TextMutedBrush}" />
-              <TextBlock Grid.Column="1" Text="{Binding ContextUsage.InputTokenText}" Classes="mono" FontSize="9" Foreground="{DynamicResource TextSecondaryBrush}" />
-              <TextBlock Grid.Row="1" Text="{DynamicResource LocOutput}" Classes="mono" FontSize="9" Foreground="{DynamicResource TextMutedBrush}" />
-              <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding ContextUsage.OutputTokenText}" Classes="mono" FontSize="9" Foreground="{DynamicResource TextSecondaryBrush}" />
-              <TextBlock Grid.Row="2" Text="{DynamicResource LocCached}" Classes="mono" FontSize="9" Foreground="{DynamicResource TextMutedBrush}" />
-              <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding ContextUsage.CachedTokenText}" Classes="mono" FontSize="9" Foreground="{DynamicResource TextSecondaryBrush}" />
-            </Grid>
-          </StackPanel>
-        </Border>
-        <Border Padding="16,30" MinHeight="150" BorderBrush="{DynamicResource BorderStrongBrush}" BorderThickness="1" CornerRadius="6" IsVisible="{Binding IsReviewIdle}">
-          <StackPanel Spacing="7" HorizontalAlignment="Center">
-            <svg:Svg Width="22" Height="22" Path="/Assets/icons/activity.svg" Css="{DynamicResource IconSvgCss}" HorizontalAlignment="Center" />
-            <TextBlock Text="{DynamicResource LocAgentIdle}" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Center" />
-            <TextBlock Text="{DynamicResource LocStartTurnHint}" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap" TextAlignment="Center" />
-          </StackPanel>
-        </Border>
         <Border Padding="10" CornerRadius="6" Background="{DynamicResource WarningSurfaceBrush}" BorderBrush="{DynamicResource WarningBorderBrush}" BorderThickness="1" IsVisible="{Binding FullControlEnabled}">
           <Grid ColumnDefinitions="Auto,8,*,Auto">
             <svg:Svg Width="16" Height="16" Path="/Assets/icons/unlock.svg" Css="{DynamicResource IconSvgCss}" VerticalAlignment="Center" />
             <TextBlock Grid.Column="2" Text="{DynamicResource LocFullControlEnabled}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
-            <Button Grid.Column="3" Classes="compact danger" Content="{DynamicResource LocTurnOff}" Click="DisableFullControl" Margin="8,0,0,0" />
+            <Button Grid.Column="3" Classes="compact danger" Content="{DynamicResource LocTurnOff}" FontSize="12" Click="DisableFullControl" Margin="8,0,0,0" />
           </Grid>
         </Border>
-        <Border Height="1" Margin="0,2" Background="{DynamicResource BorderBrush}" IsVisible="{Binding IsReviewWaiting}" />
-        <TextBlock Classes="section-label" Text="{DynamicResource LocReviewQueue}" IsVisible="{Binding IsReviewWaiting}" />
-        <Border x:Name="PendingApprovalCard" Focusable="True" AutomationProperties.Name="{DynamicResource LocApprovalRequired}" Padding="11" CornerRadius="6" Background="{DynamicResource WarningSurfaceBrush}" BorderBrush="{DynamicResource WarningBorderBrush}" BorderThickness="1" IsVisible="{Binding HasPendingApproval}">
+        <Border x:Name="PendingApprovalCard" Focusable="True" AutomationProperties.Name="{DynamicResource LocApprovalRequired}" Padding="11" CornerRadius="6" Background="{DynamicResource WarningSurfaceBrush}" BorderBrush="{DynamicResource WarningBorderBrush}" BorderThickness="1" IsVisible="{Binding IsReviewApproval}">
           <StackPanel Spacing="11">
-            <Grid ColumnDefinitions="*,Auto">
-              <StackPanel Spacing="3">
-                <TextBlock Text="{DynamicResource LocApprovalRequired}" Foreground="{DynamicResource WarningBrush}" FontSize="12" FontWeight="SemiBold" />
-                <TextBlock Text="{Binding PendingApproval.ActionText}" FontSize="11" FontWeight="SemiBold" TextWrapping="Wrap" />
-              </StackPanel>
-              <Border Grid.Column="1" Background="{DynamicResource WarningBrush}" CornerRadius="4" Padding="5,3" VerticalAlignment="Top">
-                <TextBlock Text="{DynamicResource LocReviewCaps}" Classes="mono" FontSize="8" FontWeight="SemiBold" Foreground="{DynamicResource WarningSurfaceBrush}" />
-              </Border>
-            </Grid>
+            <TextBlock Text="{Binding PendingApproval.ActionText}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" />
             <Border Background="{DynamicResource FieldBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="7" IsVisible="{Binding PendingApproval.HasDetail}">
               <ScrollViewer MaxHeight="148" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-                <SelectableTextBlock Text="{Binding PendingApproval.DetailText}" Classes="mono" FontSize="9" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+                <SelectableTextBlock Text="{Binding PendingApproval.DetailText}" Classes="mono" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
               </ScrollViewer>
             </Border>
             <StackPanel Spacing="4" IsVisible="{Binding PendingApproval.HasWorkingDirectory}">
-              <TextBlock Text="{DynamicResource LocWorkingDirectory}" Classes="eyebrow" />
-              <TextBlock Text="{Binding PendingApproval.WorkingDirectoryText}" Classes="mono" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+              <TextBlock Text="{DynamicResource LocWorkingDirectory}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+              <TextBlock Text="{Binding PendingApproval.WorkingDirectoryText}" Classes="mono" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
             </StackPanel>
             <Grid ColumnDefinitions="*,5,*">
-              <Button Grid.Column="0" Classes="compact primary" Content="{DynamicResource LocAllowOnce}" Click="ApproveOnce" HorizontalAlignment="Stretch" FontSize="9"/>
-              <Button Grid.Column="2" Classes="compact danger" Content="{DynamicResource LocDeny}" Click="DenyApproval" HorizontalAlignment="Stretch" FontSize="9" />
+              <Button Grid.Column="0" Classes="compact primary" Content="{DynamicResource LocAllowOnce}" Click="ApproveOnce" HorizontalAlignment="Stretch" FontSize="12"/>
+              <Button Grid.Column="2" Classes="compact danger" Content="{DynamicResource LocDeny}" Click="DenyApproval" HorizontalAlignment="Stretch" FontSize="12" />
             </Grid>
-            <Button Classes="compact" Content="{DynamicResource LocAllowForSession}" Foreground="{DynamicResource WarningBrush}" BorderBrush="{DynamicResource WarningBorderBrush}" Click="ApproveForSession" HorizontalAlignment="Stretch" FontSize="9"/>
+            <Border BorderThickness="0,1,0,0" BorderBrush="{DynamicResource WarningBorderBrush}" Padding="0,12,0,0">
+              <StackPanel Spacing="8">
+                <TextBlock x:Name="FullControlScope" Text="{DynamicResource LocReviewSessionScope}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+                <Button x:Name="AllowSessionButton" Classes="compact" Click="ApproveForSession" HorizontalAlignment="Stretch"
+                        AutomationProperties.Name="{DynamicResource LocReviewSessionApproval}" AutomationProperties.HelpText="{DynamicResource LocReviewSessionScope}"
+                        Foreground="{DynamicResource WarningBrush}" BorderBrush="{DynamicResource WarningBorderBrush}" FontSize="12">
+                  <TextBlock Text="{DynamicResource LocReviewSessionApproval}" FontSize="12" TextAlignment="Center" TextWrapping="Wrap" />
+                </Button>
+              </StackPanel>
+            </Border>
           </StackPanel>
         </Border>
-        <Border x:Name="PendingQuestionCard" Focusable="True" AutomationProperties.Name="{DynamicResource LocClarificationNeeded}" Padding="11" CornerRadius="6" Background="{DynamicResource AccentSurfaceBrush}" BorderBrush="{DynamicResource AccentBorderBrush}" BorderThickness="1" IsVisible="{Binding HasPendingQuestion}">
+        <Border x:Name="PendingQuestionCard" Focusable="True" AutomationProperties.Name="{DynamicResource LocClarificationNeeded}" Padding="11" CornerRadius="6" Background="{DynamicResource AccentSurfaceBrush}" BorderBrush="{DynamicResource AccentBorderBrush}" BorderThickness="1" IsVisible="{Binding IsReviewQuestion}">
           <StackPanel Spacing="11">
             <Grid ColumnDefinitions="*,Auto">
-              <StackPanel Spacing="3">
-                <TextBlock Text="{DynamicResource LocClarificationNeeded}" Foreground="{DynamicResource AccentBrush}" FontSize="12" FontWeight="SemiBold" />
-                <TextBlock Text="{DynamicResource LocWaitingForAnswer}" FontSize="11" FontWeight="SemiBold" TextWrapping="Wrap" />
-              </StackPanel>
+              <TextBlock Text="{Binding PendingQuestion.AnsweredText}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
               <Button x:Name="ExpandQuestionButton" Grid.Column="1" Classes="sc-button icon-only quiet" Click="ExpandQuestion"
                       VerticalAlignment="Top" ToolTip.Tip="{DynamicResource LocExpandQuestions}" AutomationProperties.Name="{DynamicResource LocExpandQuestions}">
                 <svg:Svg Width="15" Height="15" Path="/Assets/icons/expand.svg" Css="{DynamicResource IconSvgCss}" />
@@ -217,35 +186,80 @@
               <TextBlock Text="{Binding PendingQuestion.ErrorText}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource DangerBrush}" AutomationProperties.LiveSetting="Assertive" />
             </Border>
             <Grid ColumnDefinitions="*,5,*">
-              <Button Grid.Column="0" Classes="compact primary" Content="{DynamicResource LocSubmitAnswers}" IsEnabled="{Binding PendingQuestion.CanSubmit}" Click="ReplyQuestion" HorizontalAlignment="Stretch" FontSize="9" />
-              <Button Grid.Column="2" Classes="compact danger" Content="{DynamicResource LocSkip}" IsEnabled="{Binding PendingQuestion.IsEditable}" Click="RejectQuestion" HorizontalAlignment="Stretch" FontSize="9" />
+              <Button Grid.Column="0" Classes="compact primary" IsEnabled="{Binding PendingQuestion.CanSubmit}" Click="ReplyQuestion" HorizontalAlignment="Stretch" FontSize="12" AutomationProperties.Name="{DynamicResource LocSubmitAnswers}">
+                <TextBlock Text="{DynamicResource LocSubmitAnswers}" TextWrapping="Wrap" TextAlignment="Center" FontSize="12" />
+              </Button>
+              <Button Grid.Column="2" Classes="compact danger" Content="{DynamicResource LocSkip}" IsEnabled="{Binding PendingQuestion.IsEditable}" Click="RejectQuestion" HorizontalAlignment="Stretch" FontSize="12" />
             </Grid>
             <TextBlock Text="{DynamicResource LocSubmittingAnswers}" FontSize="11" IsVisible="{Binding PendingQuestion.IsSubmitting}" />
             <TextBlock Text="{DynamicResource LocSkippingQuestions}" FontSize="11" IsVisible="{Binding PendingQuestion.IsSkipping}" />
           </StackPanel>
         </Border>
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="0,8" IsVisible="{Binding ShowReviewEmpty}">
+          <svg:Svg Width="22" Height="22" Path="/Assets/icons/activity.svg" Css="{DynamicResource MutedIconSvgCss}" />
+          <TextBlock Grid.Column="1" Text="{DynamicResource LocReviewSelectSession}" IsVisible="{Binding !HasSelectedSession}" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+          <TextBlock Grid.Column="1" Text="{DynamicResource LocStartTurnHint}" IsVisible="{Binding HasSelectedSession}" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+        </Grid>
+        <TextBlock x:Name="TurnStoppedHint" Text="{DynamicResource LocReviewCancelled}" IsVisible="{Binding IsReviewCancelled}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+        <Border Classes="review-failure" Classes.denied="{Binding ReviewFailure.IsDenied}" Padding="11" CornerRadius="6" BorderThickness="1" IsVisible="{Binding HasFailedTurn}">
+          <StackPanel Spacing="9">
+            <StackPanel Spacing="8" IsVisible="{Binding !ReviewFailure.HasProviderCall}">
+              <TextBlock Text="{Binding ReviewFailure.Title}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding ReviewFailure.Summary}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+              <Button x:Name="FailureToolButton" Classes="compact" IsVisible="{Binding ReviewFailure.HasToolCall}" Content="{Binding ReviewFailure.ToolAction}" HorizontalAlignment="Stretch" Click="InspectFailure" FontSize="12" />
+            </StackPanel>
+            <Button x:Name="FailureSummaryButton" Classes="failure-summary" IsVisible="{Binding ReviewFailure.HasProviderCall}" Click="InspectFailure"
+                    IsEnabled="{Binding !ProviderTrace.IsRevealingFailure}"
+                    AutomationProperties.Name="{DynamicResource LocViewRequestDetails}">
+              <StackPanel Spacing="8">
+                <TextBlock Text="{Binding ReviewFailure.Title}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding ReviewFailure.ProviderModel}" IsVisible="{Binding ReviewFailure.HasProviderModel}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding ReviewFailure.Summary}" Classes="mono" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ReviewFailure.Summary}" />
+                <TextBlock Text="{DynamicResource LocReviewNetworkHint}" IsVisible="{Binding ReviewFailure.IsNetworkFailure}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" />
+                <Grid ColumnDefinitions="*,12" ColumnSpacing="8">
+                  <TextBlock Text="{DynamicResource LocViewRequestDetails}" FontSize="12" Foreground="{DynamicResource DangerBrush}" TextWrapping="Wrap" IsVisible="{Binding !ProviderTrace.IsRevealingFailure}" />
+                  <TextBlock Text="{DynamicResource LocLoadingRequestDetails}" FontSize="12" Foreground="{DynamicResource DangerBrush}" TextWrapping="Wrap" IsVisible="{Binding ProviderTrace.IsRevealingFailure}" AutomationProperties.LiveSetting="Polite" />
+                  <svg:Svg Grid.Column="1" Width="12" Height="12" Path="/Assets/icons/chevron-right.svg" Css="{DynamicResource DangerSvgCss}" VerticalAlignment="Center" />
+                </Grid>
+              </StackPanel>
+            </Button>
+            <Border Height="1" IsVisible="{Binding !ReviewFailure.IsDenied}" Background="{DynamicResource DangerBorderBrush}" Opacity="0.72" />
+            <Grid ColumnDefinitions="Auto,*">
+              <TextBlock Text="{DynamicResource LocTurn}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
+              <TextBlock Grid.Column="1" Text="{Binding ReviewFailure.TurnId}" Classes="mono" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextAlignment="Right" TextTrimming="CharacterEllipsis" />
+            </Grid>
+          </StackPanel>
+        </Border>
+        <StackPanel Spacing="4" IsVisible="{Binding ShowReviewActivity}">
+          <TextBlock Text="{DynamicResource LocReviewPaused}" FontSize="12" FontWeight="SemiBold" IsVisible="{Binding IsReviewWaiting}" />
+          <TextBlock Text="{Binding LatestActivityText}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" IsVisible="{Binding IsReviewRunning}" />
+          <TextBlock Classes="mono" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding LastTurnId}">
+            <Run Text="{Binding SelectedModelName}" /><Run Text=" · " /><Run Text="{DynamicResource LocTurn}" /><Run Text=" " /><Run Text="{Binding LastTurnId}" />
+          </TextBlock>
+        </StackPanel>
         <!-- Net file changes of the latest turn; rows open the turn diff drawer. -->
         <Border Classes="raised" CornerRadius="6" IsVisible="{Binding IsReviewChangesVisible}">
           <StackPanel>
             <Button Classes="quiet" MinHeight="40" Padding="10,6" CornerRadius="6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center" Click="ToggleTurnChanges" AutomationProperties.Name="{DynamicResource LocTurnChanges}">
-              <WrapPanel ItemSpacing="10" LineSpacing="4">
-                <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-                  <TextBlock Text="{DynamicResource LocChangesCaps}" Classes="mono" FontSize="9" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                  <TextBlock Text="{Binding TurnChangeFileCountText}" Classes="mono" FontSize="9" Foreground="{DynamicResource TextMutedBrush}"/>
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                  <TextBlock Classes="mono" FontSize="9" Foreground="{DynamicResource SuccessBrush}">
+              <StackPanel Spacing="4">
+                <Grid ColumnDefinitions="12,*,Auto" ColumnSpacing="4">
+                  <svg:Svg Classes="review-chevron" Classes.expanded="{Binding TurnChangesExpanded}" Width="12" Height="12" Path="/Assets/icons/chevron-right.svg" Css="{DynamicResource MutedIconSvgCss}" />
+                  <TextBlock Grid.Column="1" Text="{DynamicResource LocChanges}" FontSize="12" FontWeight="SemiBold" />
+                  <TextBlock Grid.Column="2" Text="{Binding TurnChangeFileCountText}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
+                </Grid>
+                <WrapPanel ItemSpacing="8" LineSpacing="4" Margin="16,0,0,0">
+                  <TextBlock FontSize="11" Foreground="{DynamicResource SuccessBrush}">
                     <Run Text="{Binding TurnChangeAddedCount}" /><Run Text=" "/><Run Text="{DynamicResource LocAdded}"/>
                   </TextBlock>
-                  <TextBlock Classes="mono" FontSize="9" Foreground="{DynamicResource TextSecondaryBrush}">
+                  <TextBlock FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}">
                     <Run Text="{Binding TurnChangeEditedCount}" /><Run Text=" "/><Run Text="{DynamicResource LocEdited}"/>
                   </TextBlock>
-                  <TextBlock Classes="mono" FontSize="9" Foreground="{DynamicResource DangerBrush}" IsVisible="{Binding HasTurnChangeDeletions}">
+                  <TextBlock FontSize="11" Foreground="{DynamicResource DangerBrush}" IsVisible="{Binding HasTurnChangeDeletions}">
                     <Run Text="{Binding TurnChangeDeletedCount}" /><Run Text=" "/><Run Text="{DynamicResource LocDeleted}"/>
                   </TextBlock>
-                  <TextBlock Text="{DynamicResource LocLiveCaps}" Classes="mono" FontSize="9" Foreground="{DynamicResource AccentBrush}" IsVisible="{Binding IsReviewRunning}"/>
-                </StackPanel>
-              </WrapPanel>
+                  <TextBlock Text="{DynamicResource LocLiveCaps}" FontSize="11" Foreground="{DynamicResource AccentBrush}" IsVisible="{Binding IsReviewRunning}"/>
+                </WrapPanel>
+              </StackPanel>
             </Button>
             <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Margin="10,0,10,8" IsVisible="{Binding TurnChangesExpanded}">
               <ScrollViewer MaxHeight="164" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
@@ -254,11 +268,11 @@
                     <DataTemplate x:DataType="models:TurnChangeItem">
                       <Button Classes="turn-change-row" Click="OpenTurnChange" ToolTip.Tip="{Binding Path}" AutomationProperties.Name="{Binding Path}">
                         <Grid ColumnDefinitions="14,*,Auto" ColumnSpacing="6">
-                          <TextBlock Text="{Binding StatusLetter}" Classes="mono" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource GitSuccessBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding IsAdded}" />
-                          <TextBlock Text="{Binding StatusLetter}" Classes="mono" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource WarningBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding IsModified}" />
-                          <TextBlock Text="{Binding StatusLetter}" Classes="mono" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource GitDangerBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding IsDeleted}" />
-                          <TextBlock Grid.Column="1" Text="{Binding Path}" Classes="mono turn-change-path" FontSize="9" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                          <TextBlock Grid.Column="2" Classes="mono" FontSize="8" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center">
+                          <TextBlock Text="{Binding StatusLetter}" Classes="mono" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource GitSuccessBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding IsAdded}" />
+                          <TextBlock Text="{Binding StatusLetter}" Classes="mono" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource WarningBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding IsModified}" />
+                          <TextBlock Text="{Binding StatusLetter}" Classes="mono" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource GitDangerBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding IsDeleted}" />
+                          <TextBlock Grid.Column="1" Text="{Binding ShortPath}" Classes="mono turn-change-path" FontSize="11" TextTrimming="LeadingCharacterEllipsis" VerticalAlignment="Center" />
+                          <TextBlock Grid.Column="2" Classes="mono" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center">
                             <Run Text="{Binding AdditionsText}" /> <Run Text=" " /> <Run Text="{Binding DeletionsText}" />
                           </TextBlock>
                         </Grid>
@@ -270,53 +284,11 @@
             </Border>
           </StackPanel>
         </Border>
-        <Border Classes="process-card" Padding="11" CornerRadius="6" IsVisible="{Binding IsReviewRunning}">
-          <StackPanel Spacing="7">
-            <Grid ColumnDefinitions="7,7,*,Auto">
-              <Ellipse Width="7" Height="7" Classes="process-dot" Classes.active="{Binding IsTurnActive}" VerticalAlignment="Center" />
-              <TextBlock Grid.Column="2" Text="{DynamicResource LocAgentLoop}" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
-              <TextBlock Grid.Column="3" Text="{DynamicResource LocRunning}" FontSize="9" Foreground="{DynamicResource AccentBrush}" IsVisible="{Binding IsTurnActive}" VerticalAlignment="Center"/>
-              <TextBlock Grid.Column="3" Text="{DynamicResource LocReady}" FontSize="9" Foreground="{DynamicResource SuccessBrush}" IsVisible="{Binding !IsTurnActive}" VerticalAlignment="Center"/>
-            </Grid>
-            <TextBlock Text="{Binding LastTurnId, StringFormat=Turn  {0}}" Classes="mono" FontSize="9" Foreground="{DynamicResource TextMutedBrush}" TextTrimming="CharacterEllipsis" />
-            <TextBlock Text="{Binding SelectedModelName, StringFormat=Model  {0}}" Classes="mono" FontSize="9" Foreground="{DynamicResource TextMutedBrush}" TextTrimming="CharacterEllipsis" />
-            <TextBlock Text="{Binding LatestActivityText}" FontSize="9" Classes="mono" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" IsVisible="{Binding IsReviewRunning}" />
-          </StackPanel>
-        </Border>
-        <Border Padding="11" CornerRadius="6" Background="{DynamicResource DangerSurfaceBrush}" BorderBrush="{DynamicResource DangerBorderBrush}" BorderThickness="1" IsVisible="{Binding HasFailedTurn}">
-          <StackPanel Spacing="9">
-            <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Text="{DynamicResource LocTurnStopped}" Classes="eyebrow" Foreground="{DynamicResource DangerBrush}" />
-              <Border Grid.Column="1" Background="{DynamicResource DangerBrush}" CornerRadius="4" Padding="5,3">
-                <TextBlock Text="{DynamicResource LocFailedCaps}" Classes="mono" FontSize="8" FontWeight="SemiBold" Foreground="{DynamicResource DangerSurfaceBrush}" />
-              </Border>
-            </Grid>
-            <Button x:Name="FailureSummaryButton" Classes="failure-summary" Click="InspectFailure"
-                    IsEnabled="{Binding !ProviderTrace.IsRevealingFailure}"
-                    AutomationProperties.Name="{DynamicResource LocViewRequestDetails}">
-              <StackPanel Spacing="8">
-                <TextBlock Text="{Binding ReviewFailure.Title}" FontSize="11" FontWeight="SemiBold" TextWrapping="Wrap" />
-                <TextBlock Text="{Binding ReviewFailure.ProviderModel}" IsVisible="{Binding ReviewFailure.HasProviderModel}" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
-                <TextBlock Text="{Binding ReviewFailure.Summary}" Classes="mono" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ReviewFailure.Summary}" />
-                <Grid ColumnDefinitions="*,12" ColumnSpacing="8">
-                  <TextBlock Text="{DynamicResource LocViewRequestDetails}" FontSize="10" Foreground="{DynamicResource DangerBrush}" TextWrapping="Wrap" IsVisible="{Binding !ProviderTrace.IsRevealingFailure}" />
-                  <TextBlock Text="{DynamicResource LocLoadingRequestDetails}" FontSize="10" Foreground="{DynamicResource DangerBrush}" TextWrapping="Wrap" IsVisible="{Binding ProviderTrace.IsRevealingFailure}" AutomationProperties.LiveSetting="Polite" />
-                  <svg:Svg Grid.Column="1" Width="12" Height="12" Path="/Assets/icons/chevron-right.svg" Css="{DynamicResource DangerSvgCss}" VerticalAlignment="Center" />
-                </Grid>
-              </StackPanel>
-            </Button>
-            <Border Height="1" Background="{DynamicResource DangerBorderBrush}" Opacity="0.72" />
-            <Grid ColumnDefinitions="Auto,*">
-              <TextBlock Text="{DynamicResource LocTurn}" Classes="eyebrow" />
-              <TextBlock Grid.Column="1" Text="{Binding ReviewFailure.TurnId}" Classes="mono" FontSize="9" Foreground="{DynamicResource TextSecondaryBrush}" TextAlignment="Right" TextTrimming="CharacterEllipsis" />
-            </Grid>
-          </StackPanel>
-        </Border>
         <Border x:Name="TodoCard" Classes="process-card" Padding="11" CornerRadius="6" IsVisible="{Binding IsReviewTodosVisible}">
           <StackPanel Spacing="7">
             <Grid ColumnDefinitions="*,Auto">
-              <TextBlock x:Name="TodoHeading" Text="{DynamicResource LocTodo}" Classes="mono" FontSize="9" FontWeight="Normal" LetterSpacing="0.54" Foreground="{DynamicResource TextMutedBrush}" />
-              <TextBlock Grid.Column="1" Text="{Binding CurrentTodos.Count, StringFormat={}{0} items}" FontFamily="{DynamicResource SansFontFamily}" FontSize="8" Foreground="{DynamicResource TextMutedBrush}" />
+              <TextBlock x:Name="TodoHeading" Text="{DynamicResource LocTodo}" FontFamily="{DynamicResource SansFontFamily}" FontSize="12" FontWeight="SemiBold" />
+              <TextBlock Grid.Column="1" Text="{Binding ReviewTodoCountText}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
             </Grid>
             <ItemsControl ItemsSource="{Binding CurrentTodos}">
               <ItemsControl.ItemsPanel>
@@ -324,8 +296,8 @@
               </ItemsControl.ItemsPanel>
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="models:TodoItem">
-                  <Grid Classes="todo-row" ColumnDefinitions="13,*" ColumnSpacing="6" MinHeight="16" Opacity="{Binding Opacity}" ToolTip.Tip="{Binding StatusText}" AutomationProperties.Name="{Binding Content}" AutomationProperties.HelpText="{Binding StatusText}">
-                    <Grid Width="13" Height="16" VerticalAlignment="Center">
+                  <Grid Classes="todo-row" ColumnDefinitions="16,*" ColumnSpacing="8" MinHeight="20" Opacity="{Binding Opacity}" ToolTip.Tip="{Binding StatusText}" AutomationProperties.Name="{Binding Content}" AutomationProperties.HelpText="{Binding StatusText}">
+                    <Grid Width="16" Height="16" VerticalAlignment="Top">
                       <svg:Svg Classes="todo-marker" Classes.completed="{Binding IsCompleted}" Classes.in-progress="{Binding IsInProgress}" Classes.cancelled="{Binding IsCancelled}"
                                Width="11" Height="11" Path="{Binding StatusIconPath}" HorizontalAlignment="Center" VerticalAlignment="Center">
                         <svg:Svg.RenderTransform>
@@ -333,11 +305,49 @@
                         </svg:Svg.RenderTransform>
                       </svg:Svg>
                     </Grid>
-                    <TextBlock Grid.Column="1" Text="{Binding Content}" FontFamily="{DynamicResource SansFontFamily}" FontSize="9" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="{Binding Content}" FontFamily="{DynamicResource SansFontFamily}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" VerticalAlignment="Top" />
                   </Grid>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
+          </StackPanel>
+        </Border>
+        <Border Classes="context-usage"
+                Classes.warning="{Binding ContextUsage.IsWarning}"
+                Classes.danger="{Binding ContextUsage.IsDanger}"
+                Classes.unknown="{Binding ContextUsage.IsUnknown}"
+                IsVisible="{Binding HasSelectedSession}"
+                Padding="10,9,10,10">
+          <StackPanel Spacing="7">
+            <ToggleButton Classes="context-usage-toggle"
+                          IsChecked="{Binding ContextUsage.Expanded, Mode=TwoWay}"
+                          AutomationProperties.Name="{DynamicResource LocReviewContext}"
+                          AutomationProperties.HelpText="{Binding ContextUsage.Text}">
+              <Grid ColumnDefinitions="*,Auto,14" ColumnSpacing="8">
+                <StackPanel Spacing="3">
+                  <TextBlock Text="{DynamicResource LocReviewContext}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                  <TextBlock Text="{Binding ContextUsage.Text}" Classes="mono" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <TextBlock Grid.Column="1" Text="{Binding ContextUsage.PercentText}" Classes="mono context-usage-percent" Classes.warning="{Binding ContextUsage.IsWarning}" Classes.danger="{Binding ContextUsage.IsDanger}" FontSize="11" FontWeight="SemiBold" Classes.unknown="{Binding ContextUsage.IsUnknown}" VerticalAlignment="Center" />
+                <svg:Svg Classes="review-chevron" Classes.expanded="{Binding ContextUsage.Expanded}" Grid.Column="2" Width="12" Height="12" Path="/Assets/icons/chevron-right.svg" Css="{DynamicResource IconSvgCss}" VerticalAlignment="Center" />
+              </Grid>
+            </ToggleButton>
+            <ProgressBar Classes="context-usage"
+                         Classes.warning="{Binding ContextUsage.IsWarning}"
+                         Classes.danger="{Binding ContextUsage.IsDanger}"
+                         Minimum="0"
+                         Maximum="100"
+                         Value="{Binding ContextUsage.Percent}"
+                         AutomationProperties.Name="{DynamicResource LocReviewContext}"
+                         AutomationProperties.HelpText="{Binding ContextUsage.Text}" />
+            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="4" IsVisible="{Binding ContextUsage.Expanded}">
+              <TextBlock Text="{DynamicResource LocInput}" Classes="mono" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
+              <TextBlock Grid.Column="1" Text="{Binding ContextUsage.InputTokenText}" Classes="mono" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+              <TextBlock Grid.Row="1" Text="{DynamicResource LocOutput}" Classes="mono" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
+              <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding ContextUsage.OutputTokenText}" Classes="mono" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+              <TextBlock Grid.Row="2" Text="{DynamicResource LocCached}" Classes="mono" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
+              <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding ContextUsage.CachedTokenText}" Classes="mono" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+            </Grid>
           </StackPanel>
         </Border>
       </StackPanel>

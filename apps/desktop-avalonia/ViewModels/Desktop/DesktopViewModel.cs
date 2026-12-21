@@ -37,7 +37,9 @@ public sealed partial class DesktopViewModel : ObservableObject, IDisposable, IV
     private string _providerRetryText = string.Empty;
     private string _activeTurnState = string.Empty;
     private string _lastTurnId = string.Empty;
-    private int _toolCallLimit = 64;
+    internal const int DefaultToolCallLimit = 64;
+    internal const int MaxToolCallLimit = 256;
+    private int _toolCallLimit = DefaultToolCallLimit;
     private string _diagnosticsText = "Diagnostics unavailable";
     private string _sessionLoadError = string.Empty;
     private bool _fullControlEnabled;
@@ -57,7 +59,6 @@ public sealed partial class DesktopViewModel : ObservableObject, IDisposable, IV
     private bool _isSessionLoadingVisible;
     private bool _disposed;
     private bool _queuedInputsCollapsed;
-    private SunCode.Sdk.Models.QueuedMessageSnapshot? _removedQueuedInput;
     private readonly DispatcherTimer _conversationDurationTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private DateTimeOffset? _activeTurnStartedAt;
     private string _activeTurnTimingTurnId = string.Empty;
@@ -94,29 +95,36 @@ public sealed partial class DesktopViewModel : ObservableObject, IDisposable, IV
     public ObservableCollection<AgentItem> Agents { get; } = [];
     public ObservableCollection<ComposerAttachment> ComposerAttachments { get; } = [];
     public ObservableCollection<QueuedInputItem> QueuedInputs { get; } = [];
-    public double ComposerPanelHeight => 126 + (QueuedInputs.Count == 0 || QueuedInputsCollapsed ? 0 : Math.Min(QueuedInputs.Count, 3) * 70 + 38);
-    public double ComposerBottomClearance => ComposerAttachments.Count > 0 ? ComposerPanelHeight + 54 : ComposerPanelHeight + 22;
-    public string QueueCollapseLabel => QueuedInputsCollapsed ? "Expand queued messages" : "Collapse queued messages";
+    public string QueueCollapseLabel => QueuedInputsCollapsed
+        ? LocalizationService.GetString("LocQueueExpand", "Expand queued messages")
+        : LocalizationService.GetString("LocQueueCollapse", "Collapse queued messages");
     public bool QueuedInputsCollapsed
     {
         get => _queuedInputsCollapsed;
         set
         {
             if (!SetProperty(ref _queuedInputsCollapsed, value)) return;
-            OnPropertyChanged(nameof(ComposerPanelHeight));
-            OnPropertyChanged(nameof(ComposerBottomClearance));
             OnPropertyChanged(nameof(QueueCollapseLabel));
         }
     }
     public bool HasQueuedInputs => QueuedInputs.Count > 0;
-    public bool HasRemovedQueuedInput => _removedQueuedInput is not null;
     public bool HasComposerInput => !string.IsNullOrWhiteSpace(ComposerText) || ComposerAttachments.Count > 0;
     public bool IsComposerStopAction => IsTurnActive && !HasComposerInput;
+    public bool ShowDraftStop => IsTurnActive && HasComposerInput;
     public bool IsComposerSendAction => !IsComposerStopAction;
     public bool IsComposerActionEnabled => CanSubmit || IsComposerStopAction;
     public string ComposerSubmitLabel => IsComposerStopAction
-        ? "Stop turn"
-        : IsTurnActive ? "Queue follow-up" : "Send message";
+        ? LocalizationService.GetString("LocStopTurn", "Stop turn") : ComposerSendLabel;
+    public string ComposerSendLabel => IsTurnActive
+        ? LocalizationService.GetString("LocComposerQueue", "Queue follow-up")
+        : LocalizationService.GetString("LocSendMessage", "Send message");
+    public string ComposerCredentialHint => string.Format(
+        LocalizationService.GetString("LocComposerNeedsKey", "{0} requires an API key."),
+        string.IsNullOrWhiteSpace(SelectedModel?.ProviderLabel) ? SelectedModel?.Provider : SelectedModel.ProviderLabel);
+    public string ComposerCharacterCount => string.Format(
+        LocalizationService.GetString("LocComposerCharacters", "{0} characters"), ComposerText.Length);
+    public bool HasUnsupportedDraftImages => !IsTurnActive && SelectedModel is { Configured: true, SupportsVision: false }
+        && ComposerAttachments.Count > 0;
     public BulkObservableCollection<MessageItem> Messages
     {
         get => _messages;
@@ -165,8 +173,13 @@ public sealed partial class DesktopViewModel : ObservableObject, IDisposable, IV
         {
             if (ReferenceEquals(_selectedSession, value)) return;
             var sessionChanged = _selectedSession?.SessionId != value?.SessionId;
-            if (sessionChanged) ClearProviderRetryStatus();
+            if (sessionChanged)
+            {
+                ClearProviderRetryStatus();
+                SetQueueUndoPaused(false);
+            }
             _selectedSession = value;
+            if (sessionChanged) OnPropertyChanged(nameof(HasRemovedQueuedInput));
             OnPropertyChanged();
             OnPropertyChanged(nameof(SessionTitle));
             NotifyCurrentContentChanged();
@@ -196,7 +209,7 @@ public sealed partial class DesktopViewModel : ObservableObject, IDisposable, IV
                 {
                     SelectedReasoningEffort = null;
                 }
-                else if (SelectedReasoningEffort is null)
+                else if (SelectedReasoningEffort is null || !ReasoningEffortOptions.Contains(SelectedReasoningEffort))
                 {
                     SelectedReasoningEffort = ReasoningEffortOptions.FirstOrDefault();
                 }
@@ -209,6 +222,8 @@ public sealed partial class DesktopViewModel : ObservableObject, IDisposable, IV
                 OnPropertyChanged(nameof(CanAttachImages));
                 OnPropertyChanged(nameof(ComposerPlaceholder));
                 OnPropertyChanged(nameof(IsModelUnavailable));
+                OnPropertyChanged(nameof(ComposerCredentialHint));
+                OnPropertyChanged(nameof(HasUnsupportedDraftImages));
                 ContextUsage.Reset();
             }
         }
@@ -268,6 +283,9 @@ public sealed partial class DesktopViewModel : ObservableObject, IDisposable, IV
             {
                 OnPropertyChanged(nameof(CanOpenProjects));
                 OnPropertyChanged(nameof(CanCompose));
+                OnPropertyChanged(nameof(CanSubmit));
+                OnPropertyChanged(nameof(IsComposerActionEnabled));
+                OnPropertyChanged(nameof(CanAttachImages));
                 OnPropertyChanged(nameof(CanChooseModel));
                 OnPropertyChanged(nameof(CanChooseReasoningEffort));
             }
@@ -275,8 +293,48 @@ public sealed partial class DesktopViewModel : ObservableObject, IDisposable, IV
     }
     public string StatusText { get => _statusText; private set => SetProperty(ref _statusText, value); }
     public void ReportPresentationError(string message) => StatusText = message;
-    public string ComposerText { get => _composerText; set { if (SetProperty(ref _composerText, value)) { OnPropertyChanged(nameof(CanSubmit)); OnPropertyChanged(nameof(HasComposerInput)); OnPropertyChanged(nameof(IsComposerStopAction)); OnPropertyChanged(nameof(IsComposerSendAction)); OnPropertyChanged(nameof(IsComposerActionEnabled)); OnPropertyChanged(nameof(ComposerSubmitLabel)); } } }
-    public string ActiveTurnId { get => _activeTurnId; private set { if (SetProperty(ref _activeTurnId, value)) { ClearProviderRetryStatus(); OnPropertyChanged(nameof(IsTurnActive)); OnPropertyChanged(nameof(IsTurnIndicatorDots)); OnPropertyChanged(nameof(CanSubmit)); OnPropertyChanged(nameof(CanCompose)); OnPropertyChanged(nameof(CanChooseReasoningEffort)); OnPropertyChanged(nameof(CanAttachImages)); OnPropertyChanged(nameof(HasComposerInput)); OnPropertyChanged(nameof(IsComposerStopAction)); OnPropertyChanged(nameof(IsComposerSendAction)); OnPropertyChanged(nameof(IsComposerActionEnabled)); OnPropertyChanged(nameof(ComposerSubmitLabel)); OnPropertyChanged(nameof(ComposerPlaceholder)); foreach (var queued in QueuedInputs) queued.IsTurnActive = IsTurnActive; NotifyReviewPresentationChanged(); } } }
+    public string ComposerText
+    {
+        get => _composerText;
+        set
+        {
+            if (!SetProperty(ref _composerText, value ?? string.Empty)) return;
+            OnPropertyChanged(nameof(ComposerCharacterCount));
+            NotifyComposerActionsChanged();
+        }
+    }
+
+    private void NotifyComposerActionsChanged()
+    {
+        OnPropertyChanged(nameof(CanSubmit));
+        OnPropertyChanged(nameof(HasComposerInput));
+        OnPropertyChanged(nameof(HasUnsupportedDraftImages));
+        OnPropertyChanged(nameof(IsComposerStopAction));
+        OnPropertyChanged(nameof(ShowDraftStop));
+        OnPropertyChanged(nameof(IsComposerSendAction));
+        OnPropertyChanged(nameof(IsComposerActionEnabled));
+        OnPropertyChanged(nameof(ComposerSubmitLabel));
+    }
+
+    public string ActiveTurnId
+    {
+        get => _activeTurnId;
+        private set
+        {
+            if (!SetProperty(ref _activeTurnId, value)) return;
+            ClearProviderRetryStatus();
+            OnPropertyChanged(nameof(IsTurnActive));
+            OnPropertyChanged(nameof(IsTurnIndicatorDots));
+            OnPropertyChanged(nameof(CanCompose));
+            OnPropertyChanged(nameof(CanChooseReasoningEffort));
+            OnPropertyChanged(nameof(CanAttachImages));
+            OnPropertyChanged(nameof(ComposerSendLabel));
+            OnPropertyChanged(nameof(ComposerPlaceholder));
+            NotifyComposerActionsChanged();
+            foreach (var queued in QueuedInputs) queued.IsTurnActive = IsTurnActive;
+            NotifyReviewPresentationChanged();
+        }
+    }
     public string ActiveTurnState { get => _activeTurnState; private set { if (SetProperty(ref _activeTurnState, value)) { OnPropertyChanged(nameof(IsTurnCompacting)); OnPropertyChanged(nameof(IsTurnThinking)); OnPropertyChanged(nameof(IsTurnIndicatorDots)); OnPropertyChanged(nameof(HasFailedTurn)); NotifyReviewPresentationChanged(); } } }
     public string ActiveTurnDurationText => _activeTurnStartedAt is { } started
         ? FormatDuration(started.ToString("O"), string.Empty, ActiveTurnState)
@@ -364,7 +422,7 @@ public sealed partial class DesktopViewModel : ObservableObject, IDisposable, IV
     public bool HasChildSessions => ChildSessions.Count > 0;
     public bool HasSelectedChildSession => SelectedChildSession is not null;
     public bool HasChildPendingApproval => ChildPendingApproval is not null;
-    public bool ReviewGutterAttention => (HasPendingApproval || HasPendingQuestion) && !Layout.EffectiveReviewInspectorVisible;
+    public bool ReviewGutterAttention => (HasPendingApproval || HasPendingQuestion) && !Layout.ReviewSurfaceVisible;
     public bool ChildSessionsGutterAttention => HasChildPendingApproval && !Layout.EffectiveChildSessionsVisible;
     public bool IsChildSessionVisible => SelectedChildSession is not null;
     public string ChildSessionTitle => SelectedChildSession?.Title ?? string.Empty;
@@ -374,7 +432,10 @@ public sealed partial class DesktopViewModel : ObservableObject, IDisposable, IV
     public bool HasPendingApproval => PendingApproval is not null;
     public bool HasPendingQuestion => PendingQuestion is not null;
     public bool HasTurnChanges => TurnChanges.Count > 0;
-    public string TurnChangeFileCountText => $"{TurnChanges.Count} {(TurnChanges.Count == 1 ? "file" : "files")}";
+    public string TurnChangeFileCountText => ChangePath.FileCount(TurnChanges.Count);
+    public string ReviewTodoCountText => CurrentTodos.Count == 1
+        ? LocalizationService.GetString("LocReviewOneItem", "1 item")
+        : string.Format(LocalizationService.GetString("LocReviewItemCount", "{0} items"), CurrentTodos.Count);
     public int TurnChangeAddedCount => TurnChanges.Count(change => change.IsAdded);
     public int TurnChangeEditedCount => TurnChanges.Count(change => change.IsModified);
     public int TurnChangeDeletedCount => TurnChanges.Count(change => change.IsDeleted);
@@ -397,29 +458,44 @@ public sealed partial class DesktopViewModel : ObservableObject, IDisposable, IV
         }
     }
     public bool HasFailedTurn => ActiveTurnState == "failed";
-    public string ReviewHeadingText => HasFailedTurn ? "Turn stopped" : IsTurnCompacting ? "Compacting context" : IsTurnActive ? "1 active process" : HasPendingApproval || HasPendingQuestion ? "Awaiting input" : "No active process";
-    public string ReviewStatusText => HasFailedTurn
-        ? LocalizationService.GetString("LocTurnFailed", "Turn failed")
-        : IsTurnCompacting
-            ? LocalizationService.GetString("LocCompactingConversationContext", "Compacting conversation context")
-            : IsTurnActive
-                ? LocalizationService.GetString("LocAgentRunning", "Agent running")
-                : HasPendingApproval
-                    ? LocalizationService.GetString("LocWaitingForApproval", "Waiting for approval")
-                    : HasPendingQuestion
-                        ? LocalizationService.GetString("LocWaitingForAnswer", "Waiting for answer")
-                        : LocalizationService.GetString("LocAgentIdle", "Agent idle");
-    public string ReviewStatusState => HasFailedTurn ? "failed" : IsTurnCompacting ? "compacting" : IsTurnActive ? "running" : HasPendingApproval ? "approval" : HasPendingQuestion ? "question" : "idle";
-    public bool IsReviewIdle => !IsTurnActive && !HasPendingApproval && !HasPendingQuestion && !HasFailedTurn && !IsTurnCompacting;
-    public bool IsReviewRunning => IsTurnActive && !IsTurnCompacting && !HasFailedTurn;
+    public bool IsReviewCancelled => ActiveTurnState == "cancelled";
+    public string ReviewStatusState => HasFailedTurn ? (ReviewFailure?.IsDenied == true ? "denied" : "failed")
+        : IsReviewCancelled ? "cancelled" : HasPendingApproval ? "approval" : HasPendingQuestion ? "question"
+        : IsTurnCompacting ? "compacting" : IsTurnActive ? "running" : "idle";
+    public string ReviewHeadingText => ReviewStatusState switch
+    {
+        "denied" or "failed" or "cancelled" => LocalizationService.GetString("LocReviewStopped", "Turn stopped"),
+        "approval" => LocalizationService.GetString("LocReviewAwaitingApproval", "Awaiting approval"),
+        "question" => LocalizationService.GetString("LocReviewAwaitingAnswer", "Awaiting answer"),
+        "compacting" => LocalizationService.GetString("LocCompactingContext", "Compacting context"),
+        "running" => LocalizationService.GetString("LocReviewActive", "1 active process"),
+        _ when HasTurnChanges || HasCurrentTodos => LocalizationService.GetString("LocReviewLatest", "Latest turn"),
+        _ => LocalizationService.GetString("LocReviewIdle", "No active process")
+    };
+    public string ReviewStatusText => ReviewStatusState switch
+    {
+        "denied" => LocalizationService.GetString("LocReviewDenied", "Approval denied"),
+        "approval" => LocalizationService.GetString("LocWaitingForApproval", "Waiting for approval"),
+        "question" => LocalizationService.GetString("LocWaitingForAnswer", "The agent is waiting for your answer"),
+        "cancelled" => LocalizationService.GetString("LocReviewCancelled", "You stopped this turn. Send another message to continue."),
+        "failed" => LocalizationService.GetString("LocTurnFailed", "Turn failed"),
+        "compacting" => LocalizationService.GetString("LocCompactingConversationContext", "Compacting conversation context"),
+        "running" => LocalizationService.GetString("LocAgentRunning", "Agent running"),
+        "idle" => LocalizationService.GetString("LocAgentIdle", "Agent is idle"),
+        _ => ReviewHeadingText
+    };
+    public bool IsReviewIdle => ReviewStatusState == "idle";
+    public bool ShowReviewEmpty => IsReviewIdle && !HasTurnChanges && !HasCurrentTodos;
+    public bool IsReviewRunning => ReviewStatusState == "running";
+    public bool ShowReviewActivity => IsReviewRunning || (IsReviewWaiting && IsTurnActive);
     public bool IsReviewCompacting => IsTurnCompacting;
-    public bool IsReviewApproval => HasPendingApproval;
-    public bool IsReviewQuestion => !HasPendingApproval && HasPendingQuestion;
-    public bool IsReviewWaiting => HasPendingApproval || HasPendingQuestion;
+    public bool IsReviewApproval => ReviewStatusState == "approval";
+    public bool IsReviewQuestion => ReviewStatusState == "question";
+    public bool IsReviewWaiting => IsReviewApproval || IsReviewQuestion;
     public bool IsReviewFailed => HasFailedTurn;
     public bool IsReviewChangesVisible => HasTurnChanges;
     public bool CanCompose => (ConnectionState == "connected" || IsSessionLoading) && SelectedSession is not null && !SelectedSession.IsArchived && SelectedModel?.Configured == true && !HasSessionLoadError;
-    public bool CanSubmit => SelectedSession is not null && !SelectedSession.IsArchived && SelectedModel?.Configured == true && (!string.IsNullOrWhiteSpace(ComposerText) || ComposerAttachments.Count > 0) && !IsSessionLoading && !HasSessionLoadError;
+    public bool CanSubmit => CanCompose && HasComposerInput && !IsSessionLoading && !HasUnsupportedDraftImages;
     public bool CanChooseModel => (ConnectionState == "connected" || IsSessionLoading) && SelectedSession is not null && !SelectedSession.IsArchived && !HasSessionLoadError;
     public bool CanChooseReasoningEffort => CanCompose && SelectedModel?.SupportsReasoningEffort == true;
     public bool CanAttachImages => CanCompose && SelectedModel?.SupportsVision == true;
@@ -439,6 +515,11 @@ public sealed partial class DesktopViewModel : ObservableObject, IDisposable, IV
         OnPropertyChanged(nameof(ReviewStatusText));
         OnPropertyChanged(nameof(ReviewStatusState));
         OnPropertyChanged(nameof(IsReviewIdle));
+        OnPropertyChanged(nameof(ShowReviewEmpty));
+        OnPropertyChanged(nameof(IsReviewCancelled));
+        OnPropertyChanged(nameof(ShowReviewActivity));
+        OnPropertyChanged(nameof(LatestActivityText));
+        OnPropertyChanged(nameof(ReviewTodoCountText));
         OnPropertyChanged(nameof(IsReviewRunning));
         OnPropertyChanged(nameof(IsReviewCompacting));
         OnPropertyChanged(nameof(IsReviewApproval));
@@ -466,13 +547,25 @@ public sealed partial class DesktopViewModel : ObservableObject, IDisposable, IV
     {
         if (TurnChangesTurnId != turnId) TurnChangesExpanded = false;
         TurnChangesTurnId = turnId;
-        TurnChanges.ReplaceAll(changes);
+        var paths = changes.Select(change => change.Path).ToArray();
+        TurnChanges.ReplaceAll(changes.Select(change => change with { ShortPath = ChangePath.Display(change.Path, paths) }));
         NotifyTurnChangesChanged();
     }
     public string ProjectTitle => (SelectedProject ?? _openingProject)?.DisplayName ?? "SunCode";
     public string SessionTitle => SelectedSession?.DisplayTitle ?? "No session selected";
     public string SelectedModelName => SelectedModel?.Id ?? string.Empty;
-    public string LatestActivityText => Activities.LastOrDefault()?.Text ?? "No tool activity yet";
+    public string LatestActivityText
+    {
+        get
+        {
+            var tool = ToolActivity.Turns.LastOrDefault(turn => turn.TurnId == ActiveTurnId)?.Tools.LastOrDefault();
+            if (HasCurrentTodos && (tool is null || tool.Name == "todowrite"))
+                return LocalizationService.GetString("LocReviewTodoUpdated", "Todo list updated");
+            return tool is null
+                ? LocalizationService.GetString("LocReviewNoToolActivity", "No tool activity yet")
+                : $"{tool.DisplayName} · {tool.StateText}";
+        }
+    }
     public string ComposerPlaceholder => SelectedSession is null
         ? "Create a session first..."
         : SelectedModel is null

@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
@@ -12,6 +13,7 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using SunCode.Desktop.Controls;
 using SunCode.Desktop.Infrastructure;
 using SunCode.Desktop.Models;
@@ -31,7 +33,6 @@ public sealed partial class ChatInput : UserControl
     {
         ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".avif"
     };
-    private string _expandedDraft = string.Empty;
     private bool _selectorRefreshQueued;
     private bool _selectorRefreshInProgress;
 
@@ -41,13 +42,17 @@ public sealed partial class ChatInput : UserControl
     /// </summary>
     public event EventHandler? ExpandedComposerRequested;
 
-    internal string ExpandedComposerDraft => _expandedDraft;
-
     public ChatInput()
     {
         InitializeComponent();
         ComposerInput.AddHandler(KeyDownEvent, ComposerKeyDown, RoutingStrategies.Tunnel);
         ComposerInput.AddHandler(TextBox.PastingFromClipboardEvent, ComposerPaste);
+        SizeChanged += (_, e) => DraftStopLabel.IsVisible = e.NewSize.Width > 410;
+        QueueUndoNotice.PropertyChanged += (_, change) =>
+        {
+            if (change.Property == IsPointerOverProperty || change.Property == IsKeyboardFocusWithinProperty)
+                UpdateUndoPause();
+        };
         AddHandler(DragDrop.DragOverEvent, ComposerDragOver);
         AddHandler(DragDrop.DropEvent, ComposerDrop);
         AddHandler(DragDrop.DragLeaveEvent, ComposerDragLeave);
@@ -156,8 +161,9 @@ public sealed partial class ChatInput : UserControl
     private async void TakeQueuedInput(object? sender, RoutedEventArgs e)
     {
         if ((sender as Control)?.DataContext is not QueuedInputItem item) return;
+        var sessionId = ViewModel.SelectedSession?.SessionId;
         await ViewModel.TakeQueuedInputAsync(item);
-        FocusComposer();
+        if (ViewModel.SelectedSession?.SessionId == sessionId) FocusComposer();
     }
 
     private async void RemoveQueuedInput(object? sender, RoutedEventArgs e)
@@ -169,6 +175,9 @@ public sealed partial class ChatInput : UserControl
     private async void UndoRemoveQueuedInput(object? sender, RoutedEventArgs e) =>
         await ViewModel.UndoRemoveQueuedInputAsync();
 
+    private void UpdateUndoPause() =>
+        _subscribedViewModel?.SetQueueUndoPaused(QueueUndoNotice.IsPointerOver || QueueUndoNotice.IsKeyboardFocusWithin);
+
     private void ToggleQueueCollapsed(object? sender, RoutedEventArgs e) =>
         ViewModel.QueuedInputsCollapsed = !ViewModel.QueuedInputsCollapsed;
 
@@ -178,24 +187,19 @@ public sealed partial class ChatInput : UserControl
         item.IsExpanded = !item.IsExpanded;
     }
 
-    private void ExpandComposer(object? sender, RoutedEventArgs e)
-    {
-        _expandedDraft = ComposerInput.Text ?? string.Empty;
+    private void ExpandComposer(object? sender, RoutedEventArgs e) =>
         ExpandedComposerRequested?.Invoke(this, EventArgs.Empty);
+
+    private async void StopTurn(object? sender, RoutedEventArgs e) =>
+        await ViewModel.CancelTurnAsync();
+
+    private void ConfigureProvider(object? sender, RoutedEventArgs e)
+    {
+        if (ViewModel.SelectedModel is not { } model || TopLevel.GetTopLevel(this) is not Window owner) return;
+        (Application.Current as App)?.ShowSettings(owner, ComposerInput, providerId: model.Provider);
     }
 
-    internal void SetComposerText(string text)
-    {
-        _expandedDraft = text;
-        ComposerInput.Text = text;
-        ViewModel.ComposerText = text;
-    }
-
-    internal void ClearComposerText()
-    {
-        _expandedDraft = string.Empty;
-        ComposerInput.Text = string.Empty;
-    }
+    private void SwitchModel(object? sender, RoutedEventArgs e) => ModelSelector.OpenMenu();
 
     internal void FocusComposer()
     {
@@ -227,6 +231,7 @@ public sealed partial class ChatInput : UserControl
     private async void ComposerKeyDown(object? sender, KeyEventArgs e)
     {
         if (e.Key != Key.Enter || e.KeyModifiers.HasFlag(KeyModifiers.Shift)) return;
+        if (ComposerInput.FindDescendantOfType<TextPresenter>()?.PreeditText is { Length: > 0 }) return;
         if (!ViewModel.CanSubmit) return;
 
         e.Handled = true;
@@ -505,6 +510,7 @@ public sealed partial class ChatInput : UserControl
     {
         if (_subscribedViewModel is not null)
         {
+            _subscribedViewModel.SetQueueUndoPaused(false);
             _subscribedViewModel.Models.CollectionChanged -= ModelDataChanged;
             _subscribedViewModel.Providers.CollectionChanged -= ModelDataChanged;
             _subscribedViewModel.PropertyChanged -= ViewModelPropertyChanged;
@@ -527,7 +533,9 @@ public sealed partial class ChatInput : UserControl
 
     private void ViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(DesktopViewModel.SelectedModel) or nameof(DesktopViewModel.SelectedReasoningEffort))
+        if (e.PropertyName == nameof(DesktopViewModel.HasRemovedQueuedInput)) UpdateUndoPause();
+        if (e.PropertyName is nameof(DesktopViewModel.SelectedModel) or nameof(DesktopViewModel.SelectedReasoningEffort)
+            or nameof(DesktopViewModel.ComposerCredentialHint))
         {
             QueueRefreshSelectors();
         }
@@ -560,7 +568,8 @@ public sealed partial class ChatInput : UserControl
                 provider.DisplayName,
                 viewModel.ModelsForProvider(provider.Id)
                     .Select(model => new SCComboBoxItem(model.Display, model))
-                    .ToArray()))
+                    .ToArray(),
+                provider.Configured ? null : LocalizationService.GetString("LocApiKeyRequired", "API key required")))
             .ToArray();
         ModelSelector.GroupSource = groups;
         ModelSelector.SelectedItem = groups

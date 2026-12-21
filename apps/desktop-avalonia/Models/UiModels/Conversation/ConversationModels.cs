@@ -5,6 +5,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using Avalonia.Media.Imaging;
 using SunCode.Desktop.Infrastructure;
+using SunCode.Desktop.Infrastructure.Git;
 using SunCode.Sdk.Models;
 using System.ComponentModel;
 
@@ -14,17 +15,25 @@ public sealed class QueuedInputItem : ObservableObject, IDisposable
 {
     private bool _isExpanded;
     private bool _isTurnActive;
+    private string _mode = "followup";
 
     public required string QueuedId { get; init; }
     public required int Position { get; init; }
-    public required string Mode { get; init; }
+    public required string Mode { get => _mode; init => _mode = value; }
     public required string Text { get; init; }
     public required IReadOnlyList<string> ImageIds { get; init; }
     public IReadOnlyList<ComposerAttachment> Attachments { get; init; } = [];
-    public bool IsSteering => Mode == "steering";
-    public string ImageSummary => ImageIds.Count == 0 ? string.Empty : $"{ImageIds.Count} attached image{(ImageIds.Count == 1 ? string.Empty : "s")}";
+    public bool IsSteering => IsTurnActive && Mode == "steering";
+    public string ImageSummary => ImageIds.Count switch
+    {
+        0 => string.Empty,
+        1 => LocalizationService.GetString("LocQueueOneImage", "1 attached image"),
+        _ => string.Format(LocalizationService.GetString("LocQueueImages", "{0} attached images"), ImageIds.Count)
+    };
     public bool HasLongText => Text.Length > 140 || Text.Count(character => character == '\n') > 2;
-    public string DisclosureText => IsExpanded ? "Show less" : "Show more";
+    public string DisclosureText => IsExpanded
+        ? LocalizationService.GetString("LocQueueShowLess", "Show less")
+        : LocalizationService.GetString("LocQueueShowMore", "Show more");
     public int VisibleLineLimit => IsExpanded ? int.MaxValue : 2;
     public string PreviewText => !HasLongText || IsExpanded ? Text : Text[..Math.Min(Text.Length, 140)].TrimEnd() + "...";
     public bool CanSteer => IsTurnActive && !IsSteering;
@@ -33,10 +42,18 @@ public sealed class QueuedInputItem : ObservableObject, IDisposable
         get => _isTurnActive;
         set
         {
-            if (SetProperty(ref _isTurnActive, value)) OnPropertyChanged(nameof(CanSteer));
+            if (!SetProperty(ref _isTurnActive, value)) return;
+            // The agent demotes unconsumed steering when its target turn ends.
+            if (!value && _mode == "steering") SetProperty(ref _mode, "followup", nameof(Mode));
+            OnPropertyChanged(nameof(IsSteering));
+            OnPropertyChanged(nameof(CanSteer));
+            OnPropertyChanged(nameof(SteeringActionText));
+            OnPropertyChanged(nameof(ModeText));
         }
     }
-    public string SteeringActionText => IsSteering ? "Steering queued" : "Steer now";
+    public string SteeringActionText => IsSteering
+        ? LocalizationService.GetString("LocQueueSteered", "Steering queued")
+        : LocalizationService.GetString("LocQueueSteer", "Steer now");
     public bool IsExpanded
     {
         get => _isExpanded;
@@ -48,7 +65,11 @@ public sealed class QueuedInputItem : ObservableObject, IDisposable
             OnPropertyChanged(nameof(DisclosureText));
         }
     }
-    public string ModeText => IsSteering ? "Steering · Next model request" : "Follow-up · After this turn";
+    public string ModeText => IsSteering
+        ? LocalizationService.GetString("LocQueueSteering", "Steering · Next model request")
+        : IsTurnActive
+            ? LocalizationService.GetString("LocQueueFollowup", "Follow-up · After this turn")
+            : LocalizationService.GetString("LocQueueFollowupPending", "Follow-up · Pending");
     public void Dispose()
     {
         foreach (var attachment in Attachments) attachment.Dispose();
@@ -295,9 +316,8 @@ public sealed class ToolActivityTurnItem : ObservableObject
     public string CompletedAt { get; private set; }
     public ObservableCollection<ToolActivityItem> Tools { get; } = [];
     public bool IsExpanded { get => _isExpanded; set => SetProperty(ref _isExpanded, value); }
-    public string Title => $"Turn {Sequence}";
+    public string Title => $"{LocalizationService.GetString("LocTurn", "Turn")} {Sequence}";
     public string IdentifierText => TurnId.Length <= 8 ? TurnId : TurnId[..8];
-    public string ToolCountText => $"{Tools.Count}";
     public string StateText => State.Replace('_', ' ');
     public bool IsActive => State is "admitted" or "queued" or "preparing" or "calling_model" or "resolving_calls" or "compacting";
 
@@ -444,6 +464,7 @@ public sealed record TodoItem(string Content, string Status, string Priority)
 /// <summary>Net change of one file in a turn: first-touch baseline against latest content.</summary>
 public sealed record TurnChangeItem(string Path, string Status, ulong Additions, ulong Deletions, bool Binary)
 {
+    public string ShortPath { get; init; } = Path;
     public bool IsAdded => Status == "added";
     public bool IsDeleted => Status == "deleted";
     public bool IsModified => !IsAdded && !IsDeleted;
@@ -466,7 +487,29 @@ public sealed record GitFileItem(
     string OldPath,
     bool Binary)
 {
-    public string Summary => Binary ? "BIN" : $"+{Additions}  -{Deletions}";
+    public string ShortPath { get; init; } = Path;
+    public string ShortOldPath => ChangePath.Display(OldPath, []);
+    public string AdditionsText => Binary ? "BIN" : $"+{Additions}";
+    public string DeletionsText => Binary ? string.Empty : $"−{Deletions}";
+    internal GitOutputParser.Numbers? StagedStats { get; init; }
+    internal GitOutputParser.Numbers? UnstagedStats { get; init; }
+
+    internal static GitFileItem FromChange(GitChange file) => new(file.Path, file.Status, file.Staged,
+        file.Unstaged, file.Conflicted, file.Additions, file.Deletions, file.OldPath ?? string.Empty, file.Binary)
+    {
+        StagedStats = file.StagedStats,
+        UnstagedStats = file.UnstagedStats
+    };
+
+    internal GitFileItem ForScope(string scope)
+    {
+        var stats = scope switch { "staged" => StagedStats, "unstaged" => UnstagedStats, _ => null };
+        return stats is null ? this : this with
+        {
+            Additions = stats.Additions, Deletions = stats.Deletions, Binary = stats.Binary
+        };
+    }
+
     public string StatusLetter => Conflicted ? "!" : Status switch
     {
         "added" or "untracked" => "A",

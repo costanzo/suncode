@@ -193,7 +193,8 @@ public sealed class DiffReviewerWindowTests(AvaloniaUiFixture ui)
             owner.Close();
             Assert.False(window.IsVisible);
 
-            using var desktop = new DesktopViewModel(gitService: service);
+            // Reset the repository after the deep-path cases to one staged and one unstaged file.
+            using var desktop = new DesktopViewModel(gitService: new DiffReviewerViewModelTests.ReviewerGitService());
             desktop.SetSelectedProjectForTests(new("source", "Source", Path.GetTempPath()));
             await desktop.Git.RefreshAsync();
             var source = new GitViewer { DataContext = desktop };
@@ -201,11 +202,28 @@ public sealed class DiffReviewerWindowTests(AvaloniaUiFixture ui)
             try
             {
                 sourceOwner.Show(); Dispatcher.UIThread.RunJobs(); sourceOwner.UpdateLayout();
+                var ranges = source.FindControl<Border>("GitScopeGroup")!;
+                var compact = source.FindControl<ComboBox>("GitScopeSelector")!;
+                Assert.False(ranges.IsVisible);
+                Assert.True(compact.IsEffectivelyVisible);
+                compact.SelectedIndex = 2;
+                Assert.True(desktop.Git.ScopeUnstaged);
+                Assert.Equal("src/b.txt", desktop.Git.SelectedPath);
+                foreach (var drawerWidth in new[] { 980, 979, 540 })
+                {
+                    sourceOwner.Width = drawerWidth;
+                    Dispatcher.UIThread.RunJobs(); sourceOwner.UpdateLayout();
+                    Assert.Equal(drawerWidth >= 980, ranges.IsVisible);
+                    Assert.Equal(drawerWidth < 980, compact.IsVisible);
+                    Assert.Equal(2, compact.SelectedIndex);
+                    Assert.Equal("src/b.txt", desktop.Git.SelectedPath);
+                }
                 var launch = source.FindControl<Button>("DiffReviewerButton")!;
                 Assert.True(launch.IsEffectivelyEnabled);
                 Assert.InRange(launch.TranslatePoint(new Point(launch.Bounds.Width, 0), source)!.Value.X, 0, source.Bounds.Width);
                 launch.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 var opened = Assert.Single(sourceOwner.OwnedWindows.OfType<DiffReviewerWindow>());
+                Assert.True(desktop.Git.Reviewer!.ScopeUnstaged);
                 launch.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Assert.Same(opened, Assert.Single(sourceOwner.OwnedWindows.OfType<DiffReviewerWindow>()));
                 desktop.SetSelectedProjectForTests(new("next", "Next", Path.GetTempPath()));

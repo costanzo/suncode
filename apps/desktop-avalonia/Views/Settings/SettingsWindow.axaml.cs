@@ -24,6 +24,18 @@ public sealed partial class SettingsWindow : Window, ISettingsDialogs
     private readonly SingletonWindow<McpServerEditorWindow> _mcpEditor = new();
     private SettingsWindowViewModel? _settings;
     internal SettingsPage? InitialPage { get; init; }
+    internal string? InitialProviderId { get; init; }
+
+    internal void NavigateToProvider(string providerId)
+    {
+        if (_settings is null) return;
+        _settings.Navigation.OpenProviderSettings(providerId);
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            if (IsVisible && _settings?.Navigation.SelectedProviderId == providerId)
+                ProviderManager.FocusCredentialInput();
+        }, Avalonia.Threading.DispatcherPriority.Input);
+    }
 
     internal void NavigateTo(SettingsPage page) => _settings?.Navigation.Navigate(page);
 
@@ -45,7 +57,9 @@ public sealed partial class SettingsWindow : Window, ISettingsDialogs
             Rebind();
             if (_settings is not null)
             {
-                await _settings.OpenAsync(InitialPage);
+                var load = _settings.OpenAsync(InitialPage);
+                if (InitialProviderId is { } provider) NavigateToProvider(provider);
+                await load;
             }
         };
         Closed += (_, _) =>

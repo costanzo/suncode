@@ -93,9 +93,7 @@ public sealed partial class DesktopViewModel
                 ? "question"
                 : HasFailedTurn
                     ? "failed"
-                    : IsTurnActive
-                        ? "running"
-                        : "idle";
+                    : IsTurnActive ? "running" : IsReviewCancelled ? "cancelled" : "idle";
         SyncSelectedSessionAgentState(state);
     }
 }

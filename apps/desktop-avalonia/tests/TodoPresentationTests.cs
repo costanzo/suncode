@@ -164,10 +164,9 @@ public sealed class TodoSidebarTests(AvaloniaUiFixture ui)
             var heading = sidebar.FindControl<TextBlock>("TodoHeading")!;
             Assert.Equal(new Thickness(11), card.Padding);
             Assert.Equal(new CornerRadius(6), card.CornerRadius);
-            Assert.Equal(9, heading.FontSize);
-            Assert.Equal(FontWeight.Normal, heading.FontWeight);
-            Assert.Contains("JetBrains Mono", heading.FontFamily.Name);
-            Assert.Equal(0.54, heading.LetterSpacing);
+            Assert.Equal(12, heading.FontSize);
+            Assert.Equal(FontWeight.SemiBold, heading.FontWeight);
+            Assert.Contains("Noto Sans", heading.FontFamily.Name);
             var rows = items.GetVisualDescendants().OfType<Grid>()
                 .Where(grid => grid.Classes.Contains("todo-row")).ToArray();
             Assert.Equal(4, rows.Length);
@@ -184,10 +183,11 @@ public sealed class TodoSidebarTests(AvaloniaUiFixture ui)
                 Assert.Equal(expectedCss, SvgControl.GetCss(icon));
                 Assert.Equal(todo.Opacity, row.Opacity);
                 Assert.Equal(2, row.ColumnDefinitions.Count);
-                Assert.Equal(6, row.ColumnSpacing);
-                Assert.Equal(16, row.MinHeight);
+                Assert.Equal(16, row.ColumnDefinitions[0].Width.Value);
+                Assert.Equal(8, row.ColumnSpacing);
+                Assert.Equal(20, row.MinHeight);
                 Assert.Equal(todo.Content, content.Text);
-                Assert.Equal(9, content.FontSize);
+                Assert.Equal(12, content.FontSize);
                 Assert.Contains("Noto Sans", content.FontFamily.Name);
                 Assert.Equal(TextWrapping.Wrap, content.TextWrapping);
             }

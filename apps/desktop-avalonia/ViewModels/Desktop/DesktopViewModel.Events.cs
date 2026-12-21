@@ -175,6 +175,7 @@ public sealed partial class DesktopViewModel : ObservableObject, IDisposable
         Layout.TurnDiffVisible = false;
         Git.ClearDiffLines();
         DisposeSubmittedAttachments();
+        ClearQueuedInputs();
         ReplaceComposerAttachments([]);
         ProviderTrace.Clear();
         ReviewFailure = null;
@@ -285,6 +286,9 @@ public sealed partial class DesktopViewModel : ObservableObject, IDisposable
         _sessionPresentationCache.Dispose();
         DisposeMessages();
         DisposeSubmittedAttachments();
+        foreach (var removed in _removedInputs.Values) removed.Expiry?.Dispose();
+        _removedInputs.Clear();
+        ClearQueuedInputs();
         ReplaceComposerAttachments([]);
         if (_sdk is not null) ShellSetupService.ReleaseAsync().GetAwaiter().GetResult();
         _sdk?.Dispose();

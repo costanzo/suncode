@@ -446,7 +446,9 @@
     <Setter Property="FontWeight" Value="Medium" />
   </Style>
   <Style Selector="ToggleButton.scope:checked">
-    <Setter Property="Background" Value="{DynamicResource SurfaceActiveBrush}" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderStrongBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
@@ -456,7 +458,9 @@
     <Setter Property="CornerRadius" Value="5" />
   </Style>
   <Style Selector="ToggleButton.scope:checked /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource SurfaceActiveBrush}" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderStrongBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
   </Style>
 </Styles>

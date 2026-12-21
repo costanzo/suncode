@@ -248,11 +248,13 @@ public sealed record ApprovalItem(string ApprovalId, string Operation, string Ar
 {
     public string ActionText => Operation switch
     {
-        "bash" => "Run a shell command",
-        "webfetch" => "Fetch web content",
-        "write" => "Write to a project file",
-        "edit" => "Edit a project file",
-        _ => "Perform a project action"
+        "bash" => LocalizationService.GetString("LocReviewRunCommand", "Run a shell command"),
+        "webfetch" => LocalizationService.GetString("LocReviewFetchWeb", "Fetch web content"),
+        "write" => LocalizationService.GetString("LocReviewWriteFile", "Write to a project file"),
+        "edit" => LocalizationService.GetString("LocReviewEditFile", "Edit a project file"),
+        _ => string.IsNullOrWhiteSpace(Operation)
+            ? LocalizationService.GetString("LocReviewProjectAction", "Perform a project action")
+            : Operation
     };
 
     public string OperationText => Operation switch
@@ -276,7 +278,7 @@ public sealed record ApprovalItem(string ApprovalId, string Operation, string Ar
 
     public string WorkingDirectoryText => Value("workdir", "cwd");
 
-    public bool HasWorkingDirectory => IsCommand && !string.IsNullOrWhiteSpace(WorkingDirectoryText);
+    public bool HasWorkingDirectory => !string.IsNullOrWhiteSpace(WorkingDirectoryText);
 
     public bool IsCommand => Operation == "bash";
 

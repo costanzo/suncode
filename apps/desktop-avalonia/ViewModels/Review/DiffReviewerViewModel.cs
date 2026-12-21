@@ -84,7 +84,7 @@ public sealed class DiffReviewerViewModel : ObservableObject, IDisposable
     public string AdditionsText => $"+{_diff?.Additions ?? 0}";
     public string DeletionsText => $"−{_diff?.Deletions ?? 0}";
     public int FileCount { get; private set; }
-    public string FileCountText => string.Format(LocalizationService.GetString("LocDiffFileCount", "{0} files"), FileCount);
+    public string FileCountText => ChangePath.FileCount(FileCount);
     public bool IsLoading => _state == "loading";
     public bool CanSelect => _state != "loading";
     public bool HasDocument => _state == "ready" && Document is { ChangeCount: > 0 };
@@ -117,7 +117,12 @@ public sealed class DiffReviewerViewModel : ObservableObject, IDisposable
     {
         if (!IsGitComparison) return;
         var normalized = NormalizeScope(scope);
-        if (_scope == normalized) return;
+        if (_scope == normalized)
+        {
+            // A second click must keep the active range checked without refreshing Git.
+            OnPropertyChanged(ScopeAll ? nameof(ScopeAll) : ScopeStaged ? nameof(ScopeStaged) : nameof(ScopeUnstaged));
+            return;
+        }
         _scope = normalized;
         _currentChange = 0;
         Notify();
@@ -200,8 +205,7 @@ public sealed class DiffReviewerViewModel : ObservableObject, IDisposable
                     entry.Children.Clear();
                     entry.IsLoaded = true;
                     entry.IsExpanded = expansion.GetValueOrDefault(path, true);
-                    node = new(entry, isFile ? new GitFileItem(file.Path, file.Status, file.Staged, file.Unstaged,
-                        file.Conflicted, file.Additions, file.Deletions, file.OldPath ?? string.Empty, file.Binary) : null);
+                    node = new(entry, isFile ? GitFileItem.FromChange(file).ForScope(Scope) : null);
                     nodes.Add(path, node);
                     (parent?.Children ?? roots).Add(node);
                 }

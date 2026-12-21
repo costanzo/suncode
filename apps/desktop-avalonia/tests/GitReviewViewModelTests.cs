@@ -8,6 +8,39 @@ namespace SunCode.Desktop.Tests;
 public sealed class GitReviewViewModelTests
 {
     [Fact]
+    public void RangeSelectorKeepsThePathAndShowsTheMatchingTotalsAndBinaryFlag()
+    {
+        using var model = new GitReviewViewModel(new FakeViewModelHost());
+        var file = File("src/example.cs", true, true) with
+        {
+            StagedStats = new(0, 0, true),
+            UnstagedStats = new(3, 2, false)
+        };
+        model.Files.Add(file);
+        model.ApplyFilter();
+        Assert.Equal(file, model.SelectedFile);
+        model.ScopeIndex = 1;
+        Assert.True(model.ScopeStaged);
+        Assert.True(Assert.Single(model.FilteredFiles).Binary);
+        model.ScopeIndex = 2;
+        Assert.True(model.ScopeUnstaged);
+        var unstaged = Assert.Single(model.FilteredFiles);
+        Assert.Equal(unstaged, model.SelectedFile);
+        Assert.Equal((file.Path, 3, 2, false), (unstaged.Path, unstaged.Additions, unstaged.Deletions, unstaged.Binary));
+        model.SetScope("all");
+        Assert.Equal(0, model.ScopeIndex);
+        Assert.Equal(file, model.SelectedFile);
+    }
+
+    [Fact]
+    public void ShortPathsRetainTheFilenameAndEnoughParentsToDisambiguateSiblings()
+    {
+        string[] paths = ["src/a/common/index.jsx", "src/b/common/index.jsx", "src/lib/helper.cs", "README.md"];
+        Assert.Equal(["a/common/index.jsx", "b/common/index.jsx", "lib/helper.cs", "README.md"],
+            paths.Select(path => ChangePath.Display(path, paths)));
+    }
+
+    [Fact]
     public void ScopeAndFilterNarrowFilesAndKeepSelectionWhenPossible()
     {
         var viewModel = Seeded();

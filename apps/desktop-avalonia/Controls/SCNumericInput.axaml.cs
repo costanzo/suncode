@@ -13,6 +13,15 @@ public sealed partial class SCNumericInput : UserControl
     public static readonly StyledProperty<decimal?> ValueProperty =
         AvaloniaProperty.Register<SCNumericInput, decimal?>(nameof(Value), defaultBindingMode: Avalonia.Data.BindingMode.TwoWay);
 
+    public static readonly StyledProperty<bool> HasInvalidTextProperty =
+        AvaloniaProperty.Register<SCNumericInput, bool>(nameof(HasInvalidText));
+
+    public bool HasInvalidText
+    {
+        get => GetValue(HasInvalidTextProperty);
+        private set => SetCurrentValue(HasInvalidTextProperty, value);
+    }
+
     public static readonly StyledProperty<decimal> MinimumProperty =
         AvaloniaProperty.Register<SCNumericInput, decimal>(nameof(Minimum), decimal.MinValue);
 
@@ -138,7 +147,16 @@ public sealed partial class SCNumericInput : UserControl
 
     private void InputPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs change)
     {
-        if (Input is not null && change.Property == NumericUpDown.ValueProperty)
+        if (Input is null) return;
+        // NumericUpDown retains its last valid Value while an edit is out of range.
+        if (change.Property == NumericUpDown.TextProperty || change.Property == NumericUpDown.MinimumProperty ||
+            change.Property == NumericUpDown.MaximumProperty)
+        {
+            HasInvalidText = !string.IsNullOrEmpty(Input.Text) &&
+                (!decimal.TryParse(Input.Text, Input.ParsingNumberStyle, Input.NumberFormat, out var number) ||
+                 number < Minimum || number > Maximum);
+        }
+        if (change.Property == NumericUpDown.ValueProperty)
         {
             SetCurrentValue(ValueProperty, Input.Value);
             UpdateSpinButtonState();

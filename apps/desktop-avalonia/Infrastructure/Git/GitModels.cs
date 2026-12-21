@@ -1,7 +1,12 @@
 namespace SunCode.Desktop.Infrastructure.Git;
 
 internal sealed record GitChange(string Path, string Status, bool Staged, bool Unstaged,
-    bool Conflicted, string? OldPath = null, bool Binary = false, int Additions = 0, int Deletions = 0);
+    bool Conflicted, string? OldPath = null, bool Binary = false, int Additions = 0, int Deletions = 0)
+{
+    // Files changed on only one side of the index already have the correct net stats.
+    internal GitOutputParser.Numbers? StagedStats { get; init; }
+    internal GitOutputParser.Numbers? UnstagedStats { get; init; }
+}
 internal sealed record GitStatusResult(string? Branch, IReadOnlyList<GitChange> Files,
     int ChangedFiles, int Additions, int Deletions, bool Truncated);
 internal sealed record GitDiffLine(string Kind, int? OldLine, int? NewLine, string Text);

@@ -47,9 +47,14 @@
               <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="controls:SCComboBoxGroupOption">
-                  <Button Classes="sc-combo-menu-item" Classes.active="{Binding IsActive}" Height="28" MinHeight="28" Padding="8,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="SelectGroup">
+                  <Button Classes="sc-combo-menu-item" Classes.active="{Binding IsActive}" MinHeight="28" Padding="8,3" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="SelectGroup"
+                          AutomationProperties.Name="{Binding Label}" AutomationProperties.HelpText="{Binding Group.SecondaryText}">
                     <Grid ColumnDefinitions="*,12">
-                      <TextBlock Text="{Binding Label}" Classes.mono="{Binding UseMonospace}" VerticalAlignment="Center" />
+                      <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Label}" Classes.mono="{Binding UseMonospace}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding Group.SecondaryText}" IsVisible="{Binding Group.HasSecondaryText}"
+                                   FontSize="11" Foreground="{DynamicResource WarningBrush}" />
+                      </StackPanel>
                       <svg:Svg Grid.Column="1" Width="12" Height="12" HorizontalAlignment="Right" VerticalAlignment="Center" Path="/Assets/icons/chevron-right.svg" Css="{DynamicResource IconSvgCss}" />
                     </Grid>
                   </Button>

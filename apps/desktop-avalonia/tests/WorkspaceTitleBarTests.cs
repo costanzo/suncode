@@ -250,12 +250,12 @@ public sealed class WorkspaceTitleBarTests(AvaloniaUiFixture ui)
         }
     }));
 
-    private static void WithResources(Action test)
+    internal static void WithResources(Action test, string locale = "en-US")
     {
         var app = Application.Current!;
         var originalResources = app.Resources.MergedDictionaries.ToArray();
         var resources = new ResourceInclude(new Uri("avares://SunCode/")) { Source = new("avares://SunCode/Styles/Application/ThemeResources.axaml") };
-        var language = LocalizationService.CreateDictionary("en-US");
+        var language = LocalizationService.CreateDictionary(locale);
         var theme = new FluentTheme();
         var foundation = new StyleInclude(new Uri("avares://SunCode/")) { Source = new("avares://SunCode/Styles/Application/FoundationStyles.axaml") };
         var styles = new StyleInclude(new Uri("avares://SunCode/")) { Source = new("avares://SunCode/Styles/Application/ControlStyles.axaml") };

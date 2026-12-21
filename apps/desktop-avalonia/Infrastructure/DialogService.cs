@@ -27,7 +27,7 @@ internal sealed class DialogService
         _setOtherWindowsEnabled = setOtherWindowsEnabled;
     }
 
-    public void ShowSettings(Window owner, Control? source = null, SettingsPage? page = null)
+    public void ShowSettings(Window owner, Control? source = null, SettingsPage? page = null, string? providerId = null)
     {
         var viewModel = owner.DataContext switch
         {
@@ -38,19 +38,27 @@ internal sealed class DialogService
         if (viewModel is null) return;
         if (_settingsWindow is not null)
         {
-            if (page is { } selectedPage) _settingsWindow.NavigateTo(selectedPage);
+            if (providerId is not null) _settingsWindow.NavigateToProvider(providerId);
+            else if (page is { } selectedPage) _settingsWindow.NavigateTo(selectedPage);
             _settingsWindow.Activate();
             return;
         }
         SuspendSettingsTooltip(source);
 
-        _settingsWindow = new SettingsWindow { DataContext = viewModel, InitialPage = page };
+        _settingsWindow = new SettingsWindow { DataContext = viewModel, InitialPage = page, InitialProviderId = providerId };
         _setOtherWindowsEnabled(owner, false);
         _settingsWindow.Closed += (_, _) =>
         {
             _setOtherWindowsEnabled(owner, true);
             RestoreSettingsTooltips();
             _settingsWindow = null;
+            if (source is not null)
+                Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                {
+                    if (owner.IsActive && source.IsEffectivelyVisible && source.IsEffectivelyEnabled
+                        && TopLevel.GetTopLevel(source) == owner)
+                        source.Focus();
+                }, Avalonia.Threading.DispatcherPriority.Input);
         };
         _ = _settingsWindow.ShowDialog(owner);
     }

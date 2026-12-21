@@ -43,10 +43,43 @@ public sealed class ToolActivityViewModel : ObservableObject
 
     public bool HasTurns => Turns.Count > 0;
     public bool HasSelectedTool => SelectedTool is not null;
-    public string Summary => $"{Turns.Count} {(Turns.Count == 1 ? "turn" : "turns")} · {Turns.Sum(turn => turn.Tools.Count)} calls";
+    public string Summary
+    {
+        get
+        {
+            var turns = Turns.Count == 1
+                ? LocalizationService.GetString("LocToolTurnCountOne", "1 turn")
+                : string.Format(LocalizationService.GetString("LocToolTurnCount", "{0} turns"), Turns.Count);
+            if (Turns.Count == 0) return turns;
+            var count = Turns.Sum(turn => turn.Tools.Count);
+            var calls = count == 1
+                ? LocalizationService.GetString("LocToolCallCountOne", "1 call")
+                : string.Format(LocalizationService.GetString("LocToolCallCount", "{0} calls"), count);
+            return $"{turns} · {calls}";
+        }
+    }
+
     public string SelectedTitle => SelectedTool is null || SelectedTurn is null
-        ? "Select a tool call"
-        : $"{SelectedTurn.Title} · {SelectedTool.StateText}";
+        ? LocalizationService.GetString("LocSelectToolCall", "Select a tool call")
+        : string.Format(LocalizationService.GetString("LocToolCallPosition", "{0} · Call {1} of {2}"),
+            SelectedTurn.Title, SelectedTurn.Tools.IndexOf(SelectedTool) + 1, SelectedTurn.Tools.Count);
+
+    internal string? SelectedDetails()
+    {
+        if (SelectedTool is not { } tool) return null;
+        var lines = new List<string>
+        {
+            SelectedTitle,
+            tool.Name == tool.DisplayName ? tool.DisplayName : $"{tool.DisplayName} ({tool.Name})",
+            $"{LocalizationService.GetString("LocStatus", "Status")}: {tool.StateText}",
+            $"{LocalizationService.GetString("LocToolCallId", "Tool call")}: {tool.ToolCallId}"
+        };
+        if (tool.HasRequest) lines.AddRange(["", LocalizationService.GetString("LocRequest", "Request"), tool.Request]);
+        if (tool.HasOutput) lines.AddRange(["", LocalizationService.GetString("LocLiveOutput", "Live output"), tool.Output]);
+        if (tool.HasResult) lines.AddRange(["", LocalizationService.GetString("LocResult", "Result"), tool.Result]);
+        if (tool.HasError) lines.AddRange(["", LocalizationService.GetString("LocError", "Error"), tool.ErrorText]);
+        return string.Join(Environment.NewLine, lines);
+    }
 
     // The most recent turn that is still running and has a running tool.
     internal (ToolActivityTurnItem Turn, ToolActivityItem Tool)? ActiveTool
@@ -152,6 +185,7 @@ public sealed class ToolActivityViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(HasTurns));
         OnPropertyChanged(nameof(Summary));
+        OnPropertyChanged(nameof(SelectedTitle));
     }
 
     private void SelectDefault()

@@ -148,7 +148,7 @@ public sealed class GitReviewViewModel : ObservableObject, IDisposable
     public int DiffDeletions { get => _diffDeletions; private set => SetProperty(ref _diffDeletions, value); }
 
     public bool HasFilteredFiles => FilteredFiles.Count > 0;
-    public string FileCountText => $"{FilteredFiles.Count} {(FilteredFiles.Count == 1 ? "file" : "files")}";
+    public string FileCountText => ChangePath.FileCount(FilteredFiles.Count);
     public bool IsReady => State == "ready";
     public bool IsClean => IsReady && ChangedFiles == 0;
     public bool IsDirty => IsReady && ChangedFiles > 0;
@@ -187,12 +187,23 @@ public sealed class GitReviewViewModel : ObservableObject, IDisposable
     public bool ScopeStaged => Scope == "staged";
     public bool ScopeUnstaged => Scope == "unstaged";
 
+    public int ScopeIndex
+    {
+        get => ScopeStaged ? 1 : ScopeUnstaged ? 2 : 0;
+        set
+        {
+            if (value is >= 0 and <= 2 && value != ScopeIndex)
+                SetScope(value switch { 1 => "staged", 2 => "unstaged", _ => "all" });
+        }
+    }
+
     public void SetScope(string scope)
     {
         Scope = scope is "staged" or "unstaged" ? scope : "all";
         OnPropertyChanged(nameof(ScopeAll));
         OnPropertyChanged(nameof(ScopeStaged));
         OnPropertyChanged(nameof(ScopeUnstaged));
+        OnPropertyChanged(nameof(ScopeIndex));
         ApplyFilter();
         if (SelectedFile is not null && FilteredFiles.Contains(SelectedFile))
             _ = LoadDiffAsync(SelectedFile, Scope);
@@ -234,9 +245,9 @@ public sealed class GitReviewViewModel : ObservableObject, IDisposable
             Deletions = status.Deletions;
             StatusTruncated = status.Truncated;
             Files.Clear();
+            var paths = status.Files.Select(file => file.Path).ToArray();
             foreach (var node in status.Files)
-                Files.Add(new GitFileItem(node.Path, node.Status, node.Staged, node.Unstaged,
-                    node.Conflicted, node.Additions, node.Deletions, node.OldPath ?? string.Empty, node.Binary));
+                Files.Add(GitFileItem.FromChange(node) with { ShortPath = ChangePath.Display(node.Path, paths) });
             ApplyFilter();
             State = "ready";
             if (SelectedFile is { } file) await LoadDiffAsync(file, Scope);
@@ -361,10 +372,12 @@ public sealed class GitReviewViewModel : ObservableObject, IDisposable
                      (Scope == "all" || Scope == "staged" && file.Staged || Scope == "unstaged" && file.Unstaged) &&
                      (Filter.Length == 0 || file.Path.Contains(Filter, StringComparison.OrdinalIgnoreCase))))
         {
-            FilteredFiles.Add(file);
+            FilteredFiles.Add(file.ForScope(Scope));
         }
-        SelectedFile = FilteredFiles.FirstOrDefault(file => file.Path == selectedPath)
-            ?? FilteredFiles.FirstOrDefault();
+        var next = FilteredFiles.FirstOrDefault(file => file.Path == selectedPath) ?? FilteredFiles.FirstOrDefault();
+        // Resetting the row collection also clears the ListBox selection, even for the same path.
+        if (next is not null && SelectedFile == next) OnPropertyChanged(nameof(SelectedFile));
+        else SelectedFile = next;
         OnPropertyChanged(nameof(HasFilteredFiles));
         OnPropertyChanged(nameof(FileCountText));
         OnPropertyChanged(nameof(EmptyMessage));

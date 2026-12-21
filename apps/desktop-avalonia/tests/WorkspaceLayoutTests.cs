@@ -328,7 +328,7 @@ public sealed class WorkspaceLayoutTests
         layout.ApplyResize(WorkspaceResizeTarget.BottomDrawer, layout.BottomDrawerHeight, 0, -1000);
 
         // 900 window height minus title bar, gap, minimum workspace, and footer.
-        Assert.Equal(900 - 36 - 4 - 360 - 20, layout.BottomDrawerHeight);
+        Assert.Equal(900 - 36 - 4 - 360 - 22, layout.BottomDrawerHeight);
     }
 
     [Fact]
@@ -358,5 +358,56 @@ public sealed class WorkspaceLayoutTests
 
         Assert.Contains(nameof(DesktopViewModel.ReviewGutterAttention), changed);
         Assert.Contains(nameof(DesktopViewModel.ChildSessionsGutterAttention), changed);
+    }
+
+    [Theory]
+    [InlineData(1100)]
+    [InlineData(861)]
+    [InlineData(860)]
+    [InlineData(621)]
+    [InlineData(620)]
+    public void NarrowReviewIsTransientAndPreservesTheRightPane(int width)
+    {
+        var layout = CreateLayout();
+        layout.ChildSessionsVisible = true;
+        layout.UpdateLayoutSize(width, 620);
+        var saved = 0;
+        layout.RegionStateChanged += () => saved++;
+        layout.ShowReview();
+        Assert.True(layout.ReviewOverlay);
+        Assert.True(layout.ReviewSurfaceVisible);
+        Assert.Equal(0, layout.ReviewWidth.Value);
+        layout.ToggleReview();
+        Assert.False(layout.ReviewSurfaceVisible);
+        layout.ToggleReview();
+        layout.UpdateLayoutSize(1101, 620);
+        Assert.True(layout.EffectiveChildSessionsVisible);
+        Assert.False(layout.OverlayVisible);
+        Assert.Equal(0, saved);
+    }
+
+    [Theory]
+    [InlineData(WorkspaceBottomDrawer.ToolActivity)]
+    [InlineData(WorkspaceBottomDrawer.ProviderTrace)]
+    [InlineData(WorkspaceBottomDrawer.TurnDiff)]
+    [InlineData(WorkspaceBottomDrawer.Git)]
+    public void CompactDrawerOpensOnlyWhenRequested(WorkspaceBottomDrawer drawer)
+    {
+        var layout = CreateLayout();
+        layout.OpenBottomDrawer(drawer);
+        layout.UpdateLayoutWidth(620);
+        Assert.False(layout.OverlayVisible);
+        layout.ShowReview();
+        layout.OpenBottomDrawer(drawer);
+        Assert.False(layout.ReviewOverlay);
+        Assert.True(layout.DrawerOverlay);
+        Assert.False(layout.DockedDrawerVisible);
+        Assert.Equal(0, layout.BottomDrawerGap.Value);
+        Assert.True(layout.DismissOverlay());
+        Assert.True(layout.ToggleBottomDrawer(drawer));
+        layout.UpdateLayoutWidth(621);
+        Assert.False(layout.OverlayVisible);
+        Assert.True(layout.DockedDrawerVisible);
+        Assert.True(layout.IsBottomDrawerVisible(drawer));
     }
 }

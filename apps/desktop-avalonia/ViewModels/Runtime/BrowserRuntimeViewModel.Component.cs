@@ -56,10 +56,12 @@ public sealed partial class BrowserRuntimeViewModel
             return message;
         }
     }
-    public string RequiredComponentText => $"{BrowserComponentCatalog.Target} · {BrowserComponentCatalog.Version}";
+    public string RequiredComponentText => _component.Package is { } package
+        ? $"{package.Target} · {package.Version}"
+        : $"{BrowserComponentCatalog.Target} · {BrowserComponentCatalog.Version}";
     public string DownloadSourceUrl => BrowserComponentCatalog.SourceUrl(_component.Source);
-    public bool CanSelectDownloadSource => !ComponentBusy && BrowserComponentCatalog.Current is not null && !ComponentRestartRequired && !_component.UninstallPending;
-    public bool ShowComponentInstall => !ComponentBusy && !ComponentRestartRequired && !_component.UninstallPending && BrowserComponentCatalog.Current is not null;
+    public bool CanSelectDownloadSource => !ComponentBusy && _component.Package is not null && !ComponentRestartRequired && !_component.UninstallPending;
+    public bool ShowComponentInstall => !ComponentBusy && !ComponentRestartRequired && !_component.UninstallPending && _component.Package is not null;
     public bool CanInstallComponent => ShowComponentInstall && CefPreviewRuntime.ActiveViews == 0;
     public bool ShowComponentUninstall => !ComponentBusy && _componentInspection.State != "uninstall_restart_required" && _component.HasInstallation;
     public bool CanUninstallComponent => ShowComponentUninstall && CefPreviewRuntime.ActiveViews == 0;
@@ -78,14 +80,14 @@ public sealed partial class BrowserRuntimeViewModel
     {
         get
         {
-            var package = BrowserComponentCatalog.Current;
+            var package = _component.Package;
             BrowserComponentIdentity Row(string key, string fallback, string? value)
             {
                 var text = value ?? "—";
                 return new(L(key, fallback), text, new AsyncRelayCommand(() => CopyValueAsync(text)));
             }
             return [
-                Row("LocTarget", "Target", BrowserComponentCatalog.Target),
+                Row("LocTarget", "Target", package?.Target ?? BrowserComponentCatalog.Target),
                 Row("LocBrowserRequiredVersion", "Required version", package?.Version),
                 Row("LocBrowserInstalledVersion", "Installed version", _componentInspection.State is "ready" or "restart_required" ? package?.Version : null),
                 Row("LocBrowserNuGetPackage", "NuGet package", package?.Id),

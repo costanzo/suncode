@@ -141,6 +141,12 @@ public sealed class SettingsNavigationViewModel : ObservableObject
         }
     }
 
+    internal void OpenProviderSettings(string provider)
+    {
+        ProvidersExpanded = true;
+        ShowProvider(provider);
+    }
+
     public void ShowProvider(string provider)
     {
         ShowProviderPanel(provider);

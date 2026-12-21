@@ -374,14 +374,15 @@
           <!-- Keep the timeline's final rows above the overlaid composer. An
                explicit spacer participates in the content extent reliably,
                including during animated bottom scrolling. -->
-          <Border Height="{Binding ComposerBottomClearance}" />
+          <Border Height="{Binding #ChatInput.Bounds.Height}" Margin="0,0,0,22" IsVisible="{Binding ShowChatInput}" />
         </StackPanel>
       </ScrollViewer>
 
+      <Grid VerticalAlignment="Bottom" RowDefinitions="Auto,Auto" ZIndex="2">
       <Button x:Name="ScrollToBottomButton"
               Classes="scroll-to-bottom"
               ZIndex="3"
-              Margin="0,0,30,124"
+              Margin="0,0,30,0"
               HorizontalAlignment="Right"
               VerticalAlignment="Bottom"
               IsVisible="False"
@@ -398,6 +399,8 @@
           </svg:Svg.RenderTransform>
         </svg:Svg>
       </Button>
+      <chat:ChatInput Grid.Row="1" x:Name="ChatInput" IsVisible="{Binding ShowChatInput}" />
+      </Grid>
       <TextBlock x:Name="ConversationAnnouncement" IsVisible="False" AutomationProperties.LiveSetting="Polite" />
 
       <StackPanel ZIndex="1" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10" IsVisible="{Binding IsWorkspaceLoadingVisible}">
@@ -420,10 +423,11 @@
       <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="7" IsVisible="{Binding ShowNoSessionSelected}">
         <svg:Svg Width="24" Height="24" Path="/Assets/icons/panel-left.svg" Css="{DynamicResource IconSvgCss}" HorizontalAlignment="Center" />
         <TextBlock Text="{DynamicResource LocNoSessionSelected}" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center" />
-        <TextBlock Text="{DynamicResource LocCreateOrSelectSession}" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" />
+        <TextBlock Text="{DynamicResource LocCreateOrSelectSession}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" />
+        <Button Classes="compact primary sc-button" Content="{DynamicResource LocCreateSession}" Click="CreateFirstSession"
+                IsEnabled="{Binding !IsBusy}" IsVisible="{Binding IsProjectOpen}" HorizontalAlignment="Center" Margin="0,8,0,0" />
       </StackPanel>
 
-      <chat:ChatInput x:Name="ChatInput" IsVisible="{Binding ShowChatInput}" />
     </Grid>
   </Border>
 </UserControl>

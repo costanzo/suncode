@@ -131,6 +131,8 @@ public sealed partial class DesktopViewModel : ObservableObject, IDisposable
         }
     }
 
+    internal string? DefaultModelId { get; private set; }
+
     public async Task SaveDefaultModelAsync(ModelItem model)
     {
         if (!EnsureSdk()) return;
@@ -138,7 +140,8 @@ public sealed partial class DesktopViewModel : ObservableObject, IDisposable
         {
             await _sdk!.SetSettingAsync(new SetSettingRequest(
                 "global", null, null, "default_model", JsonSerializer.SerializeToElement(model.Id)));
-            SelectedModel = model;
+            DefaultModelId = model.Id;
+            if (SelectedSession is null) SelectedModel = model;
         }, "Default model saved");
     }
 
@@ -153,7 +156,7 @@ public sealed partial class DesktopViewModel : ObservableObject, IDisposable
 
     public async Task LoadProjectToolCallLimitAsync()
     {
-        ToolCallLimit = 640;
+        ToolCallLimit = DefaultToolCallLimit;
         if (_sdk is null || SelectedProject is null) return;
 
         try
@@ -162,7 +165,7 @@ public sealed partial class DesktopViewModel : ObservableObject, IDisposable
             var setting = result.Settings.FirstOrDefault(item => item.Key == "tool_call_limit");
             if (setting is not null
                 && setting.Value.TryGetInt32(out var limit)
-                && limit is >= 1 and <= 640)
+                && limit is >= 1 and <= MaxToolCallLimit)
             {
                 ToolCallLimit = limit;
             }
@@ -180,9 +183,9 @@ public sealed partial class DesktopViewModel : ObservableObject, IDisposable
             StatusText = "Open a project to configure its tool-call limit";
             return false;
         }
-        if (limit is < 1 or > 640)
+        if (limit is < 1 or > MaxToolCallLimit)
         {
-            StatusText = "Tool-call limit must be between 1 and 640";
+            StatusText = LocalizationService.GetString("LocInvalidToolLimit", "Enter a whole number from 1 to 256.");
             return false;
         }
 
@@ -196,7 +199,7 @@ public sealed partial class DesktopViewModel : ObservableObject, IDisposable
                 "tool_call_limit",
                 JsonSerializer.SerializeToElement(limit)));
             ToolCallLimit = limit;
-            StatusText = "Project tool-call limit saved";
+            StatusText = LocalizationService.GetString("LocToolLimitSaved", "Project tool-call limit saved.");
             ConnectionState = "connected";
             return true;
         }
