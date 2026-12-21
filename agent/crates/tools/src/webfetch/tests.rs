@@ -11,7 +11,10 @@ use std::{
 };
 use suncode_common::{HttpProxyConfiguration, HttpProxyMode};
 
-fn serve_once(content_type: &str, body: impl Into<Vec<u8>>) -> (String, thread::JoinHandle<()>) {
+pub(crate) fn serve_once(
+    content_type: &str,
+    body: impl Into<Vec<u8>>,
+) -> (String, thread::JoinHandle<()>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap();
     let content_type = content_type.to_string();

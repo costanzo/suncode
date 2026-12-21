@@ -136,6 +136,16 @@ impl ModelProviderRegistry {
             .unwrap_or_default()
     }
 
+    pub fn supports_tool_use(&self, model_id: &str) -> bool {
+        self.state.read().is_ok_and(|state| {
+            state
+                .models
+                .iter()
+                .find(|model| model.id == model_id)
+                .is_some_and(|model| model.capabilities.tool_use)
+        })
+    }
+
     pub fn supports_vision(&self, model_id: &str) -> bool {
         self.state.read().is_ok_and(|state| {
             state

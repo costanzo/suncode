@@ -1,7 +1,7 @@
 //! HTTP client construction, the redirect origin policy, and bounded reads.
 
 use super::MAX_RESPONSE_BYTES;
-use super::{check_cancelled, fetch_failure, map_request_error, OutputFormat};
+use super::{check_cancelled, fetch_failure, map_request_error, remaining, OutputFormat};
 use crate::context::NetworkSettings;
 use reqwest::{
     blocking::{Client, Response},
@@ -11,7 +11,7 @@ use reqwest::{
 };
 use std::io::Read;
 use std::sync::atomic::AtomicBool;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use suncode_common::BusinessError;
 use suncode_http::ApplyHttpSettings;
 
@@ -83,14 +83,21 @@ pub(super) fn send(
 pub(super) fn read_bounded(
     response: &mut Response,
     cancellation: Option<&AtomicBool>,
+    deadline: Instant,
 ) -> Result<Vec<u8>, BusinessError> {
     let mut output = Vec::new();
     let mut chunk = [0_u8; READ_CHUNK_BYTES];
     loop {
         check_cancelled(cancellation)?;
-        let count = response
-            .read(&mut chunk)
-            .map_err(|_| fetch_failure("response body could not be read", true))?;
+        remaining(deadline)?;
+        let count = match response.read(&mut chunk) {
+            Ok(count) => count,
+            Err(_) => {
+                check_cancelled(cancellation)?;
+                remaining(deadline)?;
+                return Err(fetch_failure("response body could not be read", true));
+            }
+        };
         if count == 0 {
             break;
         }

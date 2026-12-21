@@ -18,6 +18,7 @@ fn run(
             path: "file.txt".into(),
             replacements,
         },
+        None,
     );
     (result, fs::read(root.join("file.txt")).unwrap())
 }

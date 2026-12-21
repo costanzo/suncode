@@ -180,7 +180,29 @@ impl Store {
         let mut c = lock(&self.connection)?;
         let t = now();
         let value = serde_json::to_string(response)?;
-        sql_query("UPDATE session_turn SET state='completed',response_json=?,error_json=NULL,completed_at=?,updated_at=? WHERE session_id=? AND submission_idempotency_key=? AND state NOT IN ('completed','failed','cancelled','interrupted')").bind::<Text,_>(&value).bind::<Text,_>(&t).bind::<Text,_>(&t).bind::<Text,_>(session_id).bind::<Text,_>(key).execute(&mut *c).map_err(crate::database_error)?;
+        let changed = sql_query(
+            "UPDATE session_turn SET state='completed',response_json=?,error_json=NULL,
+                 error_code=NULL,completed_at=?,updated_at=?,
+                 recovery_updated_at=CASE WHEN recovery_status='resuming' THEN ? ELSE recovery_updated_at END,
+                 recovery_snapshot_json=CASE WHEN recovery_status='resuming' THEN '{}' ELSE recovery_snapshot_json END,
+                 recovery_status=CASE WHEN recovery_status='resuming' THEN 'completed' ELSE recovery_status END
+             WHERE session_id=? AND submission_idempotency_key=?
+                 AND state NOT IN ('completed','failed','cancelled','interrupted')",
+        )
+        .bind::<Text, _>(&value)
+        .bind::<Text, _>(&t)
+        .bind::<Text, _>(&t)
+        .bind::<Text, _>(&t)
+        .bind::<Text, _>(session_id)
+        .bind::<Text, _>(key)
+        .execute(&mut *c)
+        .map_err(crate::database_error)?;
+        if changed != 1 {
+            return Err(BusinessError::new(
+                "idempotency_conflict",
+                "turn is missing or already terminal",
+            ));
+        }
         Ok(())
     }
     pub fn fail_turn(

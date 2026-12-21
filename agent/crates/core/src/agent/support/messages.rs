@@ -51,6 +51,8 @@ pub(in crate::agent) fn continuation_snapshot(
     context: &Continuation,
 ) -> Result<Value, serde_json::Error> {
     let mut redacted = context.clone();
+    // Waiting for a human is outside the active turn budget.
+    redacted.turn_timeout_ms = context.remaining_time().as_millis() as u64;
     for message in &mut redacted.messages {
         if message.role != "tool" {
             continue;

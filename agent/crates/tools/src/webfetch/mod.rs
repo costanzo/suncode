@@ -28,7 +28,7 @@ const FALLBACK_USER_AGENT: &str = "suncode";
 const BINARY_SNIFF_BYTES: usize = 4096;
 const MAX_RESPONSE_BYTES: usize = 5 * 1024 * 1024;
 const MAX_MODEL_BYTES: usize = 64 * 1024;
-const DEFAULT_TIMEOUT_SECONDS: f64 = 30.0;
+pub(crate) const DEFAULT_TIMEOUT_SECONDS: f64 = 30.0;
 const MAX_TIMEOUT_SECONDS: f64 = 120.0;
 const BROWSER_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36";
 
@@ -90,6 +90,7 @@ pub(crate) fn execute(
 
     let client = client::build(&url, network)?;
 
+    check_cancelled(cancellation)?;
     let mut response = client::send(
         &client,
         url.clone(),
@@ -97,6 +98,7 @@ pub(crate) fn execute(
         BROWSER_USER_AGENT,
         remaining(deadline)?,
     )?;
+    check_cancelled(cancellation)?;
     if response.status().as_u16() == 403
         && response
             .headers()
@@ -111,6 +113,7 @@ pub(crate) fn execute(
             FALLBACK_USER_AGENT,
             remaining(deadline)?,
         )?;
+        check_cancelled(cancellation)?;
     }
     if !response.status().is_success() {
         return Err(fetch_failure(
@@ -145,7 +148,7 @@ pub(crate) fn execute(
         return Err(fetch_failure("response content type is not textual", false));
     }
 
-    let body = client::read_bounded(&mut response, cancellation)?;
+    let body = client::read_bounded(&mut response, cancellation, deadline)?;
     if mime.is_empty() && looks_binary(&body) {
         return Err(fetch_failure("response content type is not textual", false));
     }
@@ -155,6 +158,8 @@ pub(crate) fn execute(
     } else {
         text
     };
+    check_cancelled(cancellation)?;
+    remaining(deadline)?;
     let (preview, truncated) = utf8_prefix(&output, MAX_MODEL_BYTES);
     let mut result = json!({
         "url": final_url,
@@ -283,4 +288,4 @@ fn fetch_failure(message: &'static str, retryable: bool) -> BusinessError {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

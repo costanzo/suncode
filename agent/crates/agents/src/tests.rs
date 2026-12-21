@@ -127,26 +127,17 @@ fn role_limits_follow_the_definition_capabilities() {
 
 #[test]
 fn workflow_omits_rules_for_tools_outside_the_scope() {
-    let full = prompt::workflow(&[]);
-    assert_eq!(
-        full,
-        prompt::workflow(&names(&[
-            "read",
-            "glob",
-            "grep",
-            "bash",
-            "write",
-            "edit",
-            "todowrite",
-            "question",
-            "document_inspect",
-            "document_read",
-            "document_search",
-            "spreadsheet_read",
-        ]))
-    );
+    let empty = prompt::workflow(&[]);
+    assert!(empty.contains("report the remaining blocker"));
+    for instruction in ["bash", "File tools", "todowrite", "ask", "expected_sha256"] {
+        assert!(!empty.contains(instruction));
+    }
+    let mut tools = names(IMPLEMENTATION_TOOLS);
+    tools.push("question".into());
+    let full = prompt::workflow(&tools);
     assert!(full.contains("use bash for commands that require a shell"));
-    assert!(full.contains("File tools (read, write, edit, glob, and grep)"));
+    assert!(full.contains("File tools (read, write, edit, delete, glob, and grep)"));
+    assert!(full.contains("For registered dependencies, use the real absolute paths"));
     assert!(full.contains("before editing"));
     assert!(full.contains("ask a focused question"));
     assert!(full.contains("focused tests"));

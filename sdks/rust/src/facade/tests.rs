@@ -507,6 +507,7 @@ fn built_in_agents_and_child_sessions_are_exposed_as_read_only_sdk_data() {
         "spreadsheet_read",
         "write",
         "edit",
+        "delete",
         "bash",
         "todowrite",
         "webfetch"

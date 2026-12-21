@@ -55,7 +55,17 @@ pub(crate) fn apply(
         let turn_id = required(payload, "turn_id")?;
         let state = required(payload, "state")?;
         let terminal = matches!(state, "completed" | "failed" | "cancelled" | "interrupted");
-        sql_query("INSERT INTO session_turn(turn_id,session_id,submission_idempotency_key,state,model_id,created_at,updated_at,completed_at,error_code) VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(turn_id) DO UPDATE SET state=excluded.state,updated_at=excluded.updated_at,completed_at=excluded.completed_at,error_code=excluded.error_code,model_id=COALESCE(excluded.model_id,session_turn.model_id),submission_idempotency_key=COALESCE(excluded.submission_idempotency_key,session_turn.submission_idempotency_key)")
+        // Once complete_turn commits its response, later notification failures
+        // must not change what an identical submission will retrieve.
+        sql_query(
+            "INSERT INTO session_turn(turn_id,session_id,submission_idempotency_key,state,model_id,
+                 created_at,updated_at,completed_at,error_code) VALUES (?,?,?,?,?,?,?,?,?)
+             ON CONFLICT(turn_id) DO UPDATE SET state=excluded.state,updated_at=excluded.updated_at,
+                 completed_at=excluded.completed_at,error_code=excluded.error_code,
+                 model_id=COALESCE(excluded.model_id,session_turn.model_id),
+                 submission_idempotency_key=COALESCE(excluded.submission_idempotency_key,session_turn.submission_idempotency_key)
+             WHERE session_turn.state!='completed' OR session_turn.response_json IS NULL",
+        )
             .bind::<Text, _>(turn_id)
             .bind::<Text, _>(session_id)
             .bind::<Nullable<Text>, _>(payload.get("submission_idempotency_key").and_then(Value::as_str))
@@ -214,8 +224,33 @@ pub(crate) fn apply(
             payload.get("name").and_then(Value::as_str),
             payload.get("arguments"),
         ) {
-            sql_query("INSERT INTO session_tool_use(turn_id,tool_call_id,session_call_id,name,request_json,state,ordinal,created_at,updated_at) VALUES (?,?,?,?,?,'requested',?,?,?) ON CONFLICT(turn_id,tool_call_id) DO UPDATE SET session_call_id=COALESCE(excluded.session_call_id,session_tool_use.session_call_id),request_json=excluded.request_json,name=excluded.name,ordinal=COALESCE(excluded.ordinal,session_tool_use.ordinal),updated_at=excluded.updated_at")
-                .bind::<Text, _>(turn_id).bind::<Text, _>(tool_call_id).bind::<Nullable<Text>, _>(payload.get("call_id").and_then(Value::as_str)).bind::<Text, _>(name).bind::<Text, _>(&to_string(arguments)?).bind::<Nullable<Integer>, _>(payload.get("ordinal").and_then(Value::as_i64).map(|v|v as i32)).bind::<Text, _>(occurred_at).bind::<Text, _>(occurred_at).execute(connection).map_err(crate::database_error)?;
+            // Never attach new arguments to an existing approval or outcome.
+            let inserted = sql_query(
+                "INSERT INTO session_tool_use(turn_id,tool_call_id,session_call_id,name,
+                     request_json,state,ordinal,created_at,updated_at)
+                 VALUES (?,?,?,?,?,'requested',?,?,?) ON CONFLICT(turn_id,tool_call_id) DO NOTHING",
+            )
+            .bind::<Text, _>(turn_id)
+            .bind::<Text, _>(tool_call_id)
+            .bind::<Nullable<Text>, _>(payload.get("call_id").and_then(Value::as_str))
+            .bind::<Text, _>(name)
+            .bind::<Text, _>(&to_string(arguments)?)
+            .bind::<Nullable<Integer>, _>(
+                payload
+                    .get("ordinal")
+                    .and_then(Value::as_i64)
+                    .map(|v| v as i32),
+            )
+            .bind::<Text, _>(occurred_at)
+            .bind::<Text, _>(occurred_at)
+            .execute(connection)
+            .map_err(crate::database_error)?;
+            if inserted != 1 {
+                return Err(BusinessError::new(
+                    "provider_protocol",
+                    "Tool call ID was already used in this turn",
+                ));
+            }
         }
     }
     if event_type == "tool.state" {

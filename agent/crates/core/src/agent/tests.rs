@@ -11,6 +11,9 @@ use suncode_llm::{
     OpenAiCompatibleProvider,
 };
 
+mod continuity;
+mod reliability;
+
 struct TestApiKey;
 
 impl ApiKeyResolver for TestApiKey {
@@ -86,7 +89,9 @@ fn host_tool_guidance_follows_the_advertised_tools() {
     assert!(read_only.contains("For file discovery and content search, use glob, grep, and read."));
     assert!(!read_only.contains("Use the bash tool"));
     assert!(!read_only.contains("through bash"));
-    assert!(read_only.contains("shell tool dialect="));
+    assert!(!read_only.contains("shell tool dialect="));
+    assert!(read_only.contains("browser capability=false"));
+    assert!(read_only.contains("computer capability=false"));
     assert!(read_only.contains("authority boundary"));
 
     let search_subset = host_environment_message_with_context(
@@ -210,7 +215,7 @@ fn system_prompt_builder_contains_authority_workflow_and_capabilities() {
     let host = messages[4].text_content();
     assert!(host.contains("use grep and read."));
     assert!(!host.contains("Use the bash tool"));
-    assert!(host.contains("shell tool dialect="));
+    assert!(!host.contains("shell tool dialect="));
     assert!(!workflow.contains("todowrite"));
     assert!(!workflow.contains("ask a focused question"));
     assert!(host.contains("host environment"));
@@ -281,6 +286,11 @@ fn capability_section_keeps_question_policy_and_computer_workflow() {
 }
 
 fn capability_section(agent: &AgentDefinition) -> String {
+    let tools = if agent.can_ask_user {
+        names(&["question", "computer_screenshot"])
+    } else {
+        names(&["read"])
+    };
     super::system_prompt::build_messages(super::system_prompt::PromptContext {
         shell: None,
         model_id: "model-1",
@@ -292,7 +302,7 @@ fn capability_section(agent: &AgentDefinition) -> String {
             browser_use: true,
             computer_use: true,
         },
-        allowed_tools: &[],
+        allowed_tools: &tools,
         agent,
         dependency_context: None,
         skill_guidance: None,
@@ -302,6 +312,55 @@ fn capability_section(agent: &AgentDefinition) -> String {
     .map(|message| message.text_content())
     .find(|text| text.contains("effective capabilities"))
     .unwrap()
+}
+
+#[test]
+fn empty_and_partial_catalogs_render_only_available_guidance() {
+    let render = |tools: &[&str]| {
+        super::system_prompt::build_messages(super::system_prompt::PromptContext {
+            shell: None,
+            model_id: "model-1",
+            provider_id: "provider-1",
+            project_root: "project",
+            session_started_at: "2026-01-01T00:00:00Z",
+            non_interactive: false,
+            host_capabilities: AgentHostCapabilities::default(),
+            allowed_tools: &names(tools),
+            agent: &suncode_agents::PRIMARY,
+            dependency_context: None,
+            skill_guidance: Some("Skill instructions".to_string()),
+        })
+        .unwrap()
+        .into_iter()
+        .map(|message| message.text_content())
+        .collect::<Vec<_>>()
+        .join("\n")
+    };
+    let empty = render(&[]);
+    assert!(empty.contains("Interactive questions: unavailable"));
+    assert!(empty.contains("report the remaining blocker"));
+    assert!(empty.contains("computer capability=false"));
+    for rule in [
+        "bash",
+        "expected_sha256",
+        "Skill instructions",
+        "computer_screenshot",
+        "ask a focused question",
+    ] {
+        assert!(!empty.contains(rule), "{rule}");
+    }
+    let partial = render(&["skill", "computer_screenshot"]);
+    assert!(partial.contains("Skill instructions"));
+    assert!(partial.contains("computer capability=true"));
+    assert!(partial.contains("computer_screenshot"));
+    assert!(!partial.contains("computer_accessibility_tree"));
+    let full = render(&[
+        "computer_screenshot",
+        "computer_accessibility_tree",
+        "question",
+    ]);
+    assert!(full.contains("computer_accessibility_tree"));
+    assert!(full.contains("ask a focused question"));
 }
 
 #[test]
@@ -410,6 +469,7 @@ fn nearby_agents_files_are_loaded_nearest_first_and_deduplicated() {
     fs::write(directory.path().join("AGENTS.md"), "root").unwrap();
     fs::write(directory.path().join("src/AGENTS.md"), "src").unwrap();
     fs::write(directory.path().join("src/nested/AGENTS.md"), "nested").unwrap();
+    fs::write(directory.path().join("src/nested/CLAUDE.md"), "shadowed").unwrap();
     fs::write(directory.path().join("src/nested/file.rs"), "fn main() {}").unwrap();
 
     let instructions = nearby_instruction_files(
@@ -489,30 +549,6 @@ async fn mock_deepseek(Json(body): Json<Value>) -> impl IntoResponse {
         .and_then(|message| message.get("content"))
         .and_then(Value::as_str)
         .unwrap_or_default();
-    let advertised_tools = body
-        .get("tools")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|tool| tool.get("name"))
-        .filter_map(Value::as_str)
-        .collect::<BTreeSet<_>>();
-    let advertised_count = body
-        .get("tools")
-        .and_then(Value::as_array)
-        .map_or(0, Vec::len);
-    assert_eq!(
-        advertised_tools.len(),
-        advertised_count,
-        "tool names must be unique"
-    );
-    let is_child = messages.iter().any(|message| {
-        message.get("role").and_then(Value::as_str) == Some("system")
-            && message
-                .get("content")
-                .and_then(Value::as_str)
-                .is_some_and(|content| content.contains("Software Engineering Agent"))
-    });
     let is_summary_call = messages.iter().any(|message| {
         message.get("role").and_then(Value::as_str) == Some("system")
             && message
@@ -522,38 +558,6 @@ async fn mock_deepseek(Json(body): Json<Value>) -> impl IntoResponse {
                     content.contains("Summarize the provided coding-agent history")
                 })
     });
-    if user_text == "assert primary tools" {
-        assert!(!is_child);
-        assert!(advertised_tools.contains("delegate_agent"));
-        let delegate = body["tools"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .find(|tool| tool.get("name").and_then(Value::as_str) == Some("delegate_agent"))
-            .expect("delegate_agent is advertised");
-        let description = delegate["description"].as_str().unwrap_or_default();
-        for agent in suncode_agents::specialists() {
-            assert!(description.contains(&format!("- {}: {}", agent.name, agent.description)));
-        }
-    }
-    if user_text == "assert child tools" {
-        assert!(is_child);
-        assert_eq!(
-            advertised_tools,
-            [
-                "bash",
-                "edit",
-                "glob",
-                "grep",
-                "read",
-                "todowrite",
-                "webfetch",
-                "write"
-            ]
-            .into_iter()
-            .collect()
-        );
-    }
     let dependency_root = messages
         .iter()
         .filter(|message| message.get("role").and_then(Value::as_str) == Some("system"))
@@ -574,9 +578,13 @@ async fn mock_deepseek(Json(body): Json<Value>) -> impl IntoResponse {
         )
             .into_response();
     }
-    let data = if is_summary_call {
+    let data = if is_summary_call && user_text.contains("malformed summary fixture") {
         vec![
-            json!({"choices":[{"delta":{"content":"{\"objective\":\"generated objective\",\"important_constraints\":[\"keep tests\"],\"completed_work\":[],\"active_work\":[],\"blockers\":[],\"next_action\":\"continue\"}"},"finish_reason":"stop"}],"usage":{"prompt_tokens":100,"completion_tokens":20,"total_tokens":120}}),
+            json!({"choices":[{"delta":{"content":"{\"objective\":\"invalid summary\"}"},"finish_reason":"stop"}],"usage":{"prompt_tokens":100,"completion_tokens":20,"total_tokens":120}}),
+        ]
+    } else if is_summary_call {
+        vec![
+            json!({"choices":[{"delta":{"content":"{\"objective\":\"generated objective\",\"important_constraints\":[\"keep tests\"],\"pending_user_requests\":[],\"decisions\":[],\"completed_work\":[],\"active_work\":[],\"verification_state\":[],\"blockers\":[],\"next_action\":\"continue\"}"},"finish_reason":"stop"}],"usage":{"prompt_tokens":100,"completion_tokens":20,"total_tokens":120}}),
         ]
     } else if user_text == "assert compaction replay" {
         assert!(messages.iter().any(|message| {
@@ -873,6 +881,59 @@ async fn read_tool_round_trip_completes() {
 }
 
 #[tokio::test]
+async fn compaction_fails_before_a_request_when_overhead_exhausts_the_budget() {
+    let (agent, store, _root, server, session_id) = fixture_with_compaction_threshold(1_000).await;
+    let error = agent
+        .submit(&session_id, "no-budget", "hello", None, None)
+        .await
+        .unwrap_err();
+    assert_eq!(error.code, "context_budget_exceeded");
+    assert!(store.provider_exchanges(&session_id).unwrap().is_empty());
+    server.abort();
+}
+
+#[tokio::test]
+async fn unusable_compaction_summary_is_billed_once_and_projects_the_local_fallback() {
+    let (agent, store, _root, server, session_id) = fixture_with_compaction_threshold(12_000).await;
+    let mut events = agent.services.events.subscribe(&session_id);
+    let request = format!(
+        "malformed summary fixture {} keep the public API",
+        "history ".repeat(8_000)
+    );
+    agent
+        .submit(&session_id, "fallback", &request, None, None)
+        .await
+        .unwrap();
+    assert_eq!(store.session_usage(&session_id).unwrap().total_tokens, 129);
+    let context = store.context_messages(&session_id).unwrap();
+    let checkpoint: Value = serde_json::from_str(&context[0].text_content()).unwrap();
+    let objective = checkpoint["summary"]["objective"].as_str().unwrap();
+    assert!(objective.starts_with("malformed summary fixture"));
+    assert!(objective.ends_with("keep the public API"));
+    let mut usage = Vec::new();
+    let mut compacted = 0;
+    while let Ok(event) = events.try_recv() {
+        match &event.payload {
+            EventPayload::ContextCompacted(payload) => {
+                compacted += 1;
+                assert_eq!(payload.summary.as_ref().unwrap().objective, objective);
+                assert!(event
+                    .payload
+                    .clone()
+                    .into_value()
+                    .get("retained_messages")
+                    .is_none());
+            }
+            EventPayload::UsageUpdated(payload) => usage.push(payload.usage.total_tokens),
+            _ => {}
+        }
+    }
+    assert_eq!(compacted, 1);
+    assert_eq!(usage, [120, 129]);
+    server.abort();
+}
+
+#[tokio::test]
 async fn generated_compaction_summary_survives_a_new_turn() {
     let (agent, store, _root, server, session_id) = fixture_with_compaction_threshold(12_000).await;
     let long_request = format!("compact test {}", "history ".repeat(8_000));
@@ -903,6 +964,15 @@ async fn generated_compaction_summary_survives_a_new_turn() {
             |exchange| exchange.finish_reason.as_deref() == Some("context_compacted")
                 && exchange.usage.is_none()
         ));
+    let billed: u64 = exchanges
+        .iter()
+        .filter_map(|exchange| exchange.usage.as_ref()?.get("total_tokens")?.as_u64())
+        .sum();
+    assert!(billed > 120);
+    assert_eq!(
+        store.session_usage(&session_id).unwrap().total_tokens,
+        billed
+    );
     let second = agent
         .submit(
             &session_id,
@@ -1139,9 +1209,46 @@ async fn provider_overflow_forces_one_compaction_and_retries() {
     server.abort();
 }
 
+// Make assertions in the test task. A panic in an HTTP handler can otherwise
+// become a recoverable delegation error while the parent still completes.
+fn capture_mock_requests() -> (Router, Arc<std::sync::Mutex<Vec<Value>>>) {
+    let requests = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let captured = requests.clone();
+    let router = Router::new().route(
+        "/responses",
+        post(move |Json(body): Json<Value>| {
+            captured.lock().unwrap().push(body.clone());
+            mock_deepseek(Json(body))
+        }),
+    );
+    (router, requests)
+}
+
+fn advertised_tools(body: &Value) -> BTreeSet<&str> {
+    let tools = body["tools"].as_array().map_or(&[][..], Vec::as_slice);
+    let names = tools
+        .iter()
+        .map(|tool| tool["name"].as_str().unwrap())
+        .collect::<BTreeSet<_>>();
+    assert_eq!(names.len(), tools.len(), "tool names must be unique");
+    names
+}
+
+fn system_text(body: &Value) -> String {
+    body["input"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|message| message["role"] == "system")
+        .map(|message| message["content"].as_str().unwrap())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 #[tokio::test]
 async fn primary_and_child_requests_advertise_their_respective_tool_catalogs() {
-    let (agent, _store, _root, server, session_id) = fixture().await;
+    let (router, requests) = capture_mock_requests();
+    let (agent, store, _root, server, session_id) = fixture_with_router(47_616, router).await;
     agent
         .submit(
             &session_id,
@@ -1163,6 +1270,97 @@ async fn primary_and_child_requests_advertise_their_respective_tool_catalogs() {
         .await
         .unwrap();
     server.abort();
+    let invocations = store.subagent_invocations_for_parent(&session_id).unwrap();
+    assert_eq!(invocations.len(), 1);
+    assert_eq!(invocations[0].state, "completed");
+    assert_eq!(invocations[0].agent_id, "builtin.swe.v1");
+
+    let requests = requests.lock().unwrap();
+    let primary = &requests[0];
+    let primary_prompt = system_text(primary);
+    assert!(!primary_prompt.contains("Software Engineering Agent"));
+    assert!(!primary_prompt.contains("computer_screenshot"));
+    assert!(primary_prompt.contains("computer capability=false"));
+    assert!(primary_prompt.contains("shell tool dialect=Test host shell"));
+    assert!(advertised_tools(primary).contains("delegate_agent"));
+    let delegate = primary["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|tool| tool["name"] == "delegate_agent")
+        .unwrap();
+    let description = delegate["description"].as_str().unwrap();
+    for agent in suncode_agents::specialists() {
+        assert!(description.contains(&format!("- {}: {}", agent.name, agent.description)));
+    }
+    let child = requests
+        .iter()
+        .find(|body| system_text(body).contains("Software Engineering Agent"))
+        .expect("SWE provider request");
+    assert!(!system_text(child).contains("ask a focused question"));
+    assert_eq!(
+        advertised_tools(child),
+        [
+            "bash",
+            "delete",
+            "document_inspect",
+            "document_read",
+            "document_search",
+            "edit",
+            "glob",
+            "grep",
+            "read",
+            "spreadsheet_read",
+            "todowrite",
+            "webfetch",
+            "write",
+        ]
+        .into_iter()
+        .collect()
+    );
+}
+
+#[tokio::test]
+async fn wire_prompt_respects_read_only_and_empty_catalogs_without_a_shell() {
+    let (router, requests) = capture_mock_requests();
+    let (agent, store, root, server, session) = fixture_with_router(47_616, router).await;
+    store
+        .set_setting(
+            "global",
+            "global",
+            "agent_shell",
+            &json!({"mode":"custom","path":root.join("missing/sh")}),
+        )
+        .unwrap();
+    for allowlist in ["read", "bash"] {
+        store
+            .set_setting("session", &session, "tool_allowlist", &json!(allowlist))
+            .unwrap();
+        agent
+            .submit(&session, allowlist, "assert primary tools", None, None)
+            .await
+            .unwrap();
+    }
+    server.abort();
+    let requests = requests.lock().unwrap();
+    assert_eq!(requests.len(), 2);
+    assert_eq!(advertised_tools(&requests[0]), BTreeSet::from(["read"]));
+    assert!(system_text(&requests[0]).contains("File tools (read)"));
+    assert!(advertised_tools(&requests[1]).is_empty());
+    assert!(!system_text(&requests[1]).contains("File tools"));
+    for body in requests.iter() {
+        let prompt = system_text(body);
+        for rule in [
+            "bash",
+            "shell tool dialect",
+            "computer_screenshot",
+            "expected_sha256",
+            "ask a focused question",
+        ] {
+            assert!(!prompt.contains(rule), "{rule}: {prompt}");
+        }
+        assert!(prompt.contains("report the remaining blocker"));
+    }
 }
 
 #[tokio::test]
@@ -1605,6 +1803,25 @@ async fn dependency_instructions_keep_repository_scope_and_distinct_nested_ident
         assert_eq!(result["repository_instructions"][0]["path"], expected);
         let mut repeated = json!({});
         attach_nearby_instructions(&mut context, &call, &mut repeated, &paths);
+        assert!(repeated.get("repository_instructions").is_none());
+    }
+    assert_eq!(context.loaded_instruction_paths.len(), 2);
+    let read = ToolCall {
+        call_id: "read-again".into(),
+        name: "read".into(),
+        arguments: json!({"path":"src/file.rs"}),
+        toolset_name: None,
+    };
+    fs::write(root.join("src/CLAUDE.md"), "shadowed").unwrap();
+    for version in ["first", "second", "first"] {
+        fs::write(root.join("src/AGENTS.override.md"), version).unwrap();
+        let mut result = json!({});
+        attach_nearby_instructions(&mut context, &read, &mut result, &paths);
+        let instruction = &result["repository_instructions"][0];
+        assert_eq!(instruction["path"], "src/AGENTS.override.md");
+        assert!(instruction["content"].as_str().unwrap().contains(version));
+        let mut repeated = json!({});
+        attach_nearby_instructions(&mut context, &read, &mut repeated, &paths);
         assert!(repeated.get("repository_instructions").is_none());
     }
     assert_eq!(context.loaded_instruction_paths.len(), 2);
@@ -2257,7 +2474,13 @@ impl suncode_common::tool::ToolProvider for BatchProvider {
         &'a self,
         _context: &'a suncode_common::tool::CatalogContext<'a>,
     ) -> suncode_common::tool::BoxFuture<'a, Vec<suncode_llm::ToolDefinition>> {
-        Box::pin(async { Vec::new() })
+        Box::pin(async {
+            vec![suncode_llm::ToolDefinition {
+                name: "fake_step".into(),
+                description: "One test step".into(),
+                parameters: json!({"type":"object"}),
+            }]
+        })
     }
     fn validate(&self, _name: &str, _arguments: &Value) -> Result<(), BusinessError> {
         Ok(())

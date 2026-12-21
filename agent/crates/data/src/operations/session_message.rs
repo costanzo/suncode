@@ -7,16 +7,19 @@ use crate::{
 use diesel::prelude::*;
 use diesel::sql_query;
 use diesel::sql_types::{Nullable, Text};
+use std::collections::HashMap;
 use suncode_common::BusinessError;
 
 #[derive(QueryableByName)]
-struct ContextRow {
+struct ContextTool {
     #[diesel(sql_type=Text)]
-    kind: String,
+    turn_id: String,
+    #[diesel(sql_type=Nullable<Text>)]
+    session_call_id: Option<String>,
+    #[diesel(sql_type=Text)]
+    tool_call_id: String,
     #[diesel(sql_type=Text)]
     payload: String,
-    #[diesel(sql_type=Nullable<Text>)]
-    tool_call_id: Option<String>,
 }
 
 pub(crate) fn load_messages(
@@ -61,38 +64,42 @@ pub(crate) fn load_call_messages(
         .collect()
 }
 
-pub(crate) fn repair_incomplete_tool_exchanges(messages: Vec<Message>) -> Vec<Message> {
+// The provider requires one result per call, adjacent to the assistant message.
+// Drop only the broken exchange. A later user message starts independent history.
+fn append_exchange(
+    out: &mut Vec<Message>,
+    message: Message,
+    mut results: HashMap<String, Message>,
+) {
+    let ordered = message
+        .tool_calls
+        .iter()
+        .map(|call| results.remove(&call.call_id))
+        .collect::<Option<Vec<_>>>();
+    if let Some(ordered) = ordered {
+        out.push(message);
+        out.extend(ordered);
+    }
+}
+
+fn repair_incomplete_tool_exchanges(messages: Vec<Message>) -> Vec<Message> {
     let mut out = Vec::with_capacity(messages.len());
-    let mut index = 0;
-    while index < messages.len() {
-        let message = &messages[index];
-        if message.role == "assistant" && !message.tool_calls.is_empty() {
-            let expected = message
-                .tool_calls
-                .iter()
-                .map(|c| c.call_id.as_str())
-                .collect::<Vec<_>>();
-            let end = index + 1 + expected.len();
-            if messages.len() < end {
-                break;
-            }
-            let complete = messages[index + 1..end]
-                .iter()
-                .zip(expected.iter())
-                .all(|(tool, id)| tool.role == "tool" && tool.tool_call_id.as_deref() == Some(*id));
-            if !complete {
-                break;
-            }
-            out.push(message.clone());
-            out.extend_from_slice(&messages[index + 1..end]);
-            index = end;
+    let mut messages = messages.into_iter().peekable();
+    while let Some(message) = messages.next() {
+        if message.role == "tool" {
             continue;
         }
-        if message.role == "tool" {
-            break;
+        if message.role == "assistant" && !message.tool_calls.is_empty() {
+            let mut results = HashMap::new();
+            while let Some(tool) = messages.next_if(|item| item.role == "tool") {
+                if let Some(id) = tool.tool_call_id.clone() {
+                    results.insert(id, tool);
+                }
+            }
+            append_exchange(&mut out, message, results);
+        } else {
+            out.push(message);
         }
-        out.push(message.clone());
-        index += 1;
     }
     out
 }
@@ -199,7 +206,7 @@ impl Store {
         let retained = value.get("retained_messages").cloned().ok_or_else(|| {
             BusinessError::database("compaction checkpoint is missing retained messages")
         })?;
-        let mut out: Vec<Message> = serde_json::from_value(retained)?;
+        let mut out = repair_incomplete_tool_exchanges(serde_json::from_value(retained)?);
         let summary = value
             .get("summary")
             .cloned()
@@ -236,7 +243,7 @@ impl Store {
             tool_boundary,
             &mut c,
         )?);
-        Ok(repair_incomplete_tool_exchanges(out))
+        Ok(out)
     }
 
     fn load_live_context_messages(
@@ -254,24 +261,52 @@ impl Store {
         tool_boundary: i64,
         c: &mut diesel::sqlite::SqliteConnection,
     ) -> Result<Vec<Message>, BusinessError> {
-        let rows = sql_query("SELECT kind,payload,tool_call_id FROM (SELECT message.created_at AS occurred_at,0 AS kind_order,message.rowid AS stable_order,'message' AS kind,message.message_json AS payload,NULL AS tool_call_id,NULL AS ordinal,COALESCE(call.iteration,0) AS call_iteration FROM session_message AS message LEFT JOIN session_call AS call ON call.call_id=message.session_call_id WHERE message.session_id=? AND role IN ('user','assistant','thinking') AND message.rowid>? UNION ALL SELECT COALESCE(tool.completed_at,tool.updated_at) AS occurred_at,1 AS kind_order,tool.rowid AS stable_order,'tool' AS kind,tool.result_json AS payload,tool.tool_call_id,tool.ordinal,COALESCE(call.iteration,9223372036854775807) AS call_iteration FROM session_tool_use AS tool JOIN session_turn AS turn ON turn.turn_id=tool.turn_id LEFT JOIN session_call AS call ON call.call_id=tool.session_call_id WHERE turn.session_id=? AND tool.state IN ('succeeded','failed') AND tool.result_json IS NOT NULL AND tool.rowid>?) ORDER BY occurred_at,call_iteration,kind_order,COALESCE(ordinal,9223372036854775807),stable_order")
-            .bind::<Text, _>(session_id)
-            .bind::<diesel::sql_types::BigInt, _>(message_boundary)
+        // Concurrent tools may finish in any order. Match them to the originating
+        // exchange, never to a neighboring message with a similar timestamp or ID.
+        let tools = sql_query(
+            "SELECT tool.turn_id, tool.session_call_id, tool.tool_call_id,
+                    COALESCE(tool.result_json, json_object('status', tool.state,
+                        'error', json_object('code', COALESCE(tool.error_code, tool.state)))) AS payload
+             FROM session_tool_use AS tool JOIN session_turn AS turn ON turn.turn_id=tool.turn_id
+             WHERE turn.session_id=? AND tool.rowid>? AND
+                 ((tool.state IN ('succeeded','failed') AND tool.result_json IS NOT NULL)
+                  OR (tool.state='failed' AND tool.error_code IN ('cancelled','user_cancelled','turn_timeout'))
+                  OR tool.state IN ('denied','timed_out','unknown_completion'))",
+        )
             .bind::<Text, _>(session_id)
             .bind::<diesel::sql_types::BigInt, _>(tool_boundary)
-            .load::<ContextRow>(c)
+            .load::<ContextTool>(c)
             .map_err(crate::database_error)?;
-        let mut out = Vec::new();
-        for r in rows {
-            if r.kind == "message" {
-                out.push(serde_json::from_str(&r.payload)?)
+        let mut exchanges = HashMap::new();
+        for tool in tools {
+            let mut result = Message::text("tool", tool.payload);
+            result.tool_call_id = Some(tool.tool_call_id.clone());
+            exchanges
+                .entry((Some(tool.turn_id), tool.session_call_id))
+                .or_insert_with(HashMap::new)
+                .insert(tool.tool_call_id, result);
+        }
+        let rows = sql_query(
+            "SELECT message_id, session_id, turn_id, session_call_id, role, message_json, created_at
+             FROM session_message WHERE session_id=? AND rowid>? AND role IN ('user','assistant','thinking')
+             ORDER BY created_at, rowid",
+        )
+        .bind::<Text, _>(session_id)
+        .bind::<diesel::sql_types::BigInt, _>(message_boundary)
+        .load::<crate::rows::MessageRow>(c)
+        .map_err(crate::database_error)?;
+        let mut out = Vec::with_capacity(rows.len());
+        for row in rows {
+            let message: Message = serde_json::from_str(&row.message_json)?;
+            if message.role == "assistant" && !message.tool_calls.is_empty() {
+                if let Some(results) = exchanges.remove(&(row.turn_id, row.session_call_id)) {
+                    append_exchange(&mut out, message, results);
+                }
             } else {
-                let mut m = Message::text("tool", r.payload);
-                m.tool_call_id = r.tool_call_id;
-                out.push(m)
+                out.push(message);
             }
         }
-        Ok(repair_incomplete_tool_exchanges(out))
+        Ok(out)
     }
     pub fn session_call_messages(
         &self,

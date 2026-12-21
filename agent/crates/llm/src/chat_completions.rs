@@ -1,9 +1,9 @@
 use crate::{
     http::{read_error_response, request_id, HttpClientFactory},
     normalize::wire_message,
-    stream::tracked_json_body,
+    stream::{parse_function_calls, tracked_json_body, FunctionCallState},
     ApiKeyResolver, BusinessError, Completion, CompletionFuture, CompletionRequest, LlmProvider,
-    ToolCall, Usage,
+    Usage,
 };
 use futures_util::StreamExt;
 use serde_json::{json, Value};
@@ -167,17 +167,11 @@ impl LlmProvider for ChatCompletionsProvider {
     }
 }
 
-struct ToolCallState {
-    call_id: String,
-    name: String,
-    arguments: String,
-}
-
 struct ChatCompletionsSseParser {
     provider_label: String,
     buffer: Vec<u8>,
     text: String,
-    calls: Vec<ToolCallState>,
+    calls: Vec<FunctionCallState>,
     finish_reason: Option<String>,
     usage: Option<Usage>,
     response_id: Option<String>,
@@ -249,9 +243,9 @@ impl ChatCompletionsSseParser {
         let Some(delta) = choice.get("delta") else {
             return Ok(None);
         };
-        if let Some(value) = delta.get("content").and_then(Value::as_str) {
+        let content = delta.get("content").and_then(Value::as_str);
+        if let Some(value) = content {
             self.text.push_str(value);
-            return Ok((!value.is_empty()).then(|| value.to_owned()));
         }
         if let Some(calls) = delta.get("tool_calls").and_then(Value::as_array) {
             for call in calls {
@@ -260,7 +254,7 @@ impl ChatCompletionsSseParser {
                     .and_then(Value::as_u64)
                     .unwrap_or(self.calls.len() as u64) as usize;
                 while self.calls.len() <= index {
-                    self.calls.push(ToolCallState {
+                    self.calls.push(FunctionCallState {
                         call_id: String::new(),
                         name: String::new(),
                         arguments: String::new(),
@@ -280,7 +274,7 @@ impl ChatCompletionsSseParser {
                 }
             }
         }
-        Ok(None)
+        Ok(content.filter(|value| !value.is_empty()).map(str::to_owned))
     }
 
     fn finish(self) -> Result<Completion, BusinessError> {
@@ -297,23 +291,7 @@ impl ChatCompletionsSseParser {
                 response_id,
             )
         })?;
-        let tool_calls = self
-            .calls
-            .into_iter()
-            .map(|call| {
-                Ok(ToolCall {
-                    call_id: call.call_id,
-                    name: call.name,
-                    arguments: serde_json::from_str(&call.arguments).map_err(|_| {
-                        BusinessError::new(
-                            "malformed_tool_call",
-                            "Provider returned invalid tool arguments",
-                        )
-                    })?,
-                    toolset_name: None,
-                })
-            })
-            .collect::<Result<Vec<_>, BusinessError>>()?;
+        let tool_calls = parse_function_calls(&finish_reason, self.calls.into_iter())?;
         Ok(Completion {
             text: self.text,
             tool_calls,
@@ -461,6 +439,36 @@ mod tests {
         assert_eq!(completion.tool_calls[0].name, "read");
         assert_eq!(completion.tool_calls[0].arguments["path"], "README.md");
         assert_eq!(completion.usage.unwrap().total_tokens, 5);
+    }
+
+    #[test]
+    fn length_finish_preserves_partial_text_and_later_usage_and_drops_the_batch() {
+        for reason in ["length", "content_filter", "tool_calls"] {
+            let mut parser = ChatCompletionsSseParser::new("Test provider".into());
+            let delta = serde_json::json!({
+                "id":"chat-1",
+                "choices":[{"delta":{"content":"partial","tool_calls":[
+                    {"index":0,"id":"a","function":{"name":"read","arguments":"{}"}},
+                    {"index":1,"id":"b","function":{"name":"write","arguments":"{"}}
+                ]}}]
+            });
+            let terminal = serde_json::json!({"choices":[{"delta":{},"finish_reason":reason}]});
+            let usage = serde_json::json!({"choices":[],"usage":{"prompt_tokens":5,"completion_tokens":3,"total_tokens":8}});
+            let stream =
+                format!("data: {delta}\n\ndata: {terminal}\n\ndata: {usage}\n\ndata: [DONE]\n\n");
+            let deltas = parser.push(stream.as_bytes()).unwrap();
+            assert_eq!(deltas, ["partial"]);
+            let result = parser.finish();
+            if reason == "tool_calls" {
+                assert_eq!(result.unwrap_err().code, "malformed_tool_call");
+                continue;
+            }
+            let completion = result.unwrap();
+            assert_eq!(completion.finish_reason, reason);
+            assert_eq!(completion.text, "partial");
+            assert_eq!(completion.usage.unwrap().total_tokens, 8);
+            assert!(completion.tool_calls.is_empty());
+        }
     }
 
     #[test]

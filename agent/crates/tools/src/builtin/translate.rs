@@ -430,6 +430,8 @@ fn qualify_result_path(value: &mut Value, key: &str, root: &Path) {
 }
 
 fn scoped_glob(scope_root: Option<&Path>, path: &str, pattern: &str) -> String {
+    #[cfg(windows)]
+    let path = path.replace('\\', "/");
     let base = path.trim_matches('/');
     if base.is_empty() || base == "." {
         return pattern.to_string();
@@ -437,13 +439,13 @@ fn scoped_glob(scope_root: Option<&Path>, path: &str, pattern: &str) -> String {
     let target_is_file = scope_root
         .map(|root| root.join(base).is_file())
         .unwrap_or(false);
-    if target_is_file {
-        return base.to_string();
-    }
-    let pattern = pattern.trim_start_matches('/');
-    // The base is a literal directory; brackets in names such as `app/[id]`
+    // The base is a literal path; brackets in names such as `app/[id]`
     // must not become glob character classes.
     let base = escape_glob(base);
+    if target_is_file {
+        return base;
+    }
+    let pattern = pattern.trim_start_matches('/');
     if pattern == "**/*" || pattern.starts_with("**/") {
         format!("{base}/{pattern}")
     } else {

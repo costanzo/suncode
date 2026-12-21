@@ -6,6 +6,8 @@ use diesel::{
 use serde_json::json;
 use std::collections::BTreeMap;
 
+mod continuity;
+
 const INCOMPATIBLE_PROVIDER_SCHEMA: &str = r#"
     CREATE TABLE IF NOT EXISTS llm_model_provider (
         provider_id TEXT PRIMARY KEY CHECK(length(provider_id) > 0),

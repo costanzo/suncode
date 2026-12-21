@@ -117,69 +117,42 @@ impl AgentRuntime {
                 .map_err(|_| {
                     BusinessError::new("agent_unavailable", "approval continuation is invalid")
                 })?;
-            let token = CancellationToken::new();
-            self.cancellations
-                .lock()
-                .map_err(|_| {
-                    BusinessError::new("agent_unavailable", "cancellation state unavailable")
-                })?
-                .insert(continuation.turn_id.clone(), token.clone());
-            self.active_turns
-                .lock()
-                .map_err(|_| BusinessError::new("agent_unavailable", "turn state unavailable"))?
-                .insert(
-                    continuation.session_id.clone(),
-                    continuation.turn_id.clone(),
-                );
-            let agent = self.clone();
-            let approval_id = suspended.approval_id;
-            let is_question = continuation
-                .pending_call
-                .as_ref()
-                .is_some_and(|call| call.name == "question");
-            tokio::spawn(async move {
-                let session_lock = agent.session_lock(&continuation.session_id).await;
-                let _guard = session_lock.lock().await;
-                let result = if is_question {
-                    TurnLoop::new(&agent, &mut continuation, token)
-                        .continue_question()
-                        .await
-                } else {
-                    TurnLoop::new(&agent, &mut continuation, token)
-                        .continue_approved()
-                        .await
-                };
-                let suspended_again = result
-                    .as_ref()
-                    .err()
-                    .is_some_and(|error| states::suspends_turn(&error.code));
-                if let Err(error) = agent.persist_child_invocation_outcome(&continuation, &result) {
-                    logging::write_business_error(
-                        "subagent",
-                        "persist_recovery_outcome",
-                        &error,
-                        format!(
-                            "session={} turn={}",
-                            continuation.session_id, continuation.turn_id
-                        ),
-                    );
+            // Startup validated the exchange, pending call, arguments and untouched
+            // suffix. Reuse a durable outcome without repeating the operation or
+            // publishing a second tool result. Only undispatched calls may run.
+            let pending = continuation.pending_call.as_ref().ok_or_else(|| {
+                BusinessError::unavailable("recovery continuation has no pending call")
+            })?;
+            let recorded = db_blocking(|| {
+                self.services
+                    .store
+                    .turn_tool_use(&continuation.turn_id, &pending.call_id)
+            })?
+            .ok_or_else(|| BusinessError::unavailable("recovery tool is missing"))?;
+            match (recorded.state.as_str(), recorded.result) {
+                ("succeeded" | "failed", Some(result)) => {
+                    let mut message = Message::text("tool", result.to_string());
+                    message.tool_call_id = Some(pending.call_id.clone());
+                    continuation.messages.push(message);
+                    if recorded.state == "failed"
+                        && continuation
+                            .approved_batch_call_ids
+                            .contains(&pending.call_id)
+                    {
+                        continuation.approval_batch_failed = true;
+                    }
+                    continuation
+                        .approved_batch_call_ids
+                        .retain(|id| id != &pending.call_id);
+                    continuation.pending_call = None;
+                    continuation.pending_approval_pin = None;
+                    continuation.question_answers = None;
                 }
-                let _ = db_blocking(|| {
-                    agent.services.store.finish_suspended(
-                        &approval_id,
-                        if result.is_ok() || suspended_again {
-                            "completed"
-                        } else {
-                            "failed"
-                        },
-                    )
-                });
-                agent
-                    .active_turns
-                    .lock()
-                    .ok()
-                    .map(|mut values| values.remove(&continuation.session_id));
-            });
+                ("awaiting_approval" | "awaiting_question" | "authorized", None) => {}
+                _ => return Err(BusinessError::unavailable("recovery tool state changed")),
+            }
+            self.resume_turn(continuation, suspended.approval_id)
+                .await?;
         }
         Ok(())
     }

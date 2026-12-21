@@ -490,6 +490,136 @@ mod execute {
     }
 
     #[test]
+    fn webfetch_accepts_model_fields_through_the_provider_and_rejects_extra_fields() {
+        let directory = tempfile::tempdir().unwrap();
+        let project = directory.path().canonicalize().unwrap();
+        let call = Call {
+            tools: &provider(),
+            project: &project,
+            dependency: &project,
+            timeout_ceiling: None,
+            output: Arc::default(),
+            cancellation: &Flag::default(),
+        };
+        let (url, server) = crate::webfetch::tests::serve_once("text/plain", "hello");
+        let result = call
+            .run("webfetch", json!({"url":url,"format":"text","timeout":5}))
+            .unwrap();
+        server.join().unwrap();
+        assert_eq!(result["content"], "hello");
+        let error = call
+            .run(
+                "webfetch",
+                json!({"url":url,"idempotency_key":"unexpected"}),
+            )
+            .unwrap_err();
+        assert_eq!(error.code, "invalid_arguments");
+    }
+
+    #[test]
+    fn webfetch_host_ceiling_bounds_waiting_for_headers_and_body() {
+        use std::io::{ErrorKind, Read, Write};
+        use std::net::TcpListener;
+        use std::time::{Duration, Instant};
+
+        let directory = tempfile::tempdir().unwrap();
+        let project = directory.path().canonicalize().unwrap();
+        let call = Call {
+            tools: &provider(),
+            project: &project,
+            dependency: &project,
+            timeout_ceiling: Some(Duration::from_millis(250)),
+            output: Arc::default(),
+            cancellation: &Flag::default(),
+        };
+        for send_headers in [false, true] {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            listener.set_nonblocking(true).unwrap();
+            let url = format!("http://{}/slow", listener.local_addr().unwrap());
+            let start = Instant::now();
+            std::thread::scope(|scope| {
+                let client = scope.spawn(|| call.run("webfetch", json!({"url":url,"timeout":3})));
+                let mut stream = loop {
+                    match listener.accept() {
+                        Ok((stream, _)) => break stream,
+                        Err(error) if error.kind() == ErrorKind::WouldBlock => {
+                            assert!(!client.is_finished(), "client did not reach the server");
+                            std::thread::sleep(Duration::from_millis(5));
+                        }
+                        Err(error) => panic!("{error}"),
+                    }
+                };
+                stream.set_nonblocking(false).unwrap();
+                stream
+                    .set_read_timeout(Some(Duration::from_secs(2)))
+                    .unwrap();
+                let mut request = [0_u8; 4096];
+                assert!(stream.read(&mut request).unwrap() > 0);
+                if send_headers {
+                    stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 5\r\n\r\n").unwrap();
+                }
+                // Hold the connection open until the client gives up.
+                let failure = client.join().unwrap().unwrap_err();
+                assert_eq!(failure.code, "webfetch_failed");
+                assert_eq!(failure.message, "request timed out");
+                assert!(start.elapsed() < Duration::from_secs(2));
+            });
+        }
+    }
+
+    #[test]
+    fn grep_matches_only_the_literal_file_when_a_path_contains_glob_characters() {
+        let directory = tempfile::tempdir().unwrap();
+        let project = directory.path().canonicalize().unwrap();
+        for dir in ["src/[id]", "src/i"] {
+            fs::create_dir_all(project.join(dir)).unwrap();
+            fs::write(project.join(dir).join("page.ts"), "needle").unwrap();
+        }
+        let call = Call {
+            tools: &provider(),
+            project: &project,
+            dependency: &project,
+            timeout_ceiling: None,
+            output: Arc::default(),
+            cancellation: &Flag::default(),
+        };
+        for path in [
+            "src/[id]/page.ts",
+            "src/[id]",
+            #[cfg(windows)]
+            r"src\[id]\page.ts",
+            #[cfg(windows)]
+            r"src\[id]",
+        ] {
+            let result = call
+                .run("grep", json!({"pattern":"needle","path":path}))
+                .unwrap();
+            let matches = result["matches"].as_array().unwrap();
+            assert_eq!(matches.len(), 1);
+            assert_eq!(matches[0]["path"], "src/[id]/page.ts");
+        }
+    }
+
+    #[test]
+    fn cancelled_provider_call_does_not_create_files_or_directories() {
+        let directory = tempfile::tempdir().unwrap();
+        let project = directory.path().canonicalize().unwrap();
+        let call = Call {
+            tools: &provider(),
+            project: &project,
+            dependency: &project,
+            timeout_ceiling: None,
+            output: Arc::default(),
+            cancellation: &Flag(AtomicBool::new(true)),
+        };
+        let error = call
+            .run("write", json!({"path":"new/file.txt","content":"new"}))
+            .unwrap_err();
+        assert_eq!(error.code, "cancelled");
+        assert!(!project.join("new").exists());
+    }
+
+    #[test]
     fn file_tools_use_text_edits_and_chain_full_file_hashes() {
         let directory = tempfile::tempdir().unwrap();
         let project = directory.path().canonicalize().unwrap();
@@ -665,7 +795,7 @@ mod execute {
             project_id: "p",
             project_root: &project,
             call_key: "call",
-            timeout_ceiling: None,
+            timeout_ceiling: Some(std::time::Duration::from_micros(1_001)),
             paths: &scopes,
             documents: &NoDocuments,
             output: Arc::new(Collect::default()),
@@ -687,6 +817,8 @@ mod execute {
             assert_eq!(root, dependency);
             assert_eq!(id.as_deref(), Some("dep"));
             assert_eq!(params["cwd"], "src");
+            assert_eq!(params["idempotency_key"], "call");
+            assert_eq!(params["timeout_ms"], 2);
             assert_eq!(params["args"], json!(["-c", "echo dependency:dep/literal"]));
         }
         let (root, _, id) = super::super::prepare(

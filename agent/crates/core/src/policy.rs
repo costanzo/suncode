@@ -10,10 +10,13 @@ pub fn evaluate(risk: Option<Risk>, non_interactive: bool, full_control: bool) -
     match risk {
         None => Decision::Deny,
         Some(Risk::ReadOnly) => Decision::Allow,
+        Some(Risk::BrowserAccess | Risk::ComputerObserve | Risk::ComputerInput)
+            if non_interactive =>
+        {
+            Decision::Deny
+        }
         Some(Risk::ComputerObserve) => Decision::Allow,
-        Some(Risk::ComputerInput) if non_interactive => Decision::Deny,
-        Some(Risk::ComputerInput) => Decision::ApprovalRequired,
-        Some(Risk::BrowserAccess) if non_interactive => Decision::Deny,
+        Some(Risk::BrowserAccess | Risk::ComputerInput) => Decision::ApprovalRequired,
         Some(_) if full_control => Decision::Allow,
         Some(_) if non_interactive => Decision::Deny,
         Some(_) => Decision::ApprovalRequired,
@@ -75,7 +78,28 @@ mod tests {
     }
 
     #[test]
-    fn full_control_allows_known_risks_but_not_unknown_tools() {
+    fn browser_and_computer_require_an_interactive_host_even_under_full_control() {
+        for full_control in [false, true] {
+            for risk in [Risk::BrowserAccess, Risk::ComputerInput] {
+                assert_eq!(
+                    evaluate(Some(risk), false, full_control),
+                    Decision::ApprovalRequired
+                );
+                assert_eq!(evaluate(Some(risk), true, full_control), Decision::Deny);
+            }
+            assert_eq!(
+                evaluate(Some(Risk::ComputerObserve), false, full_control),
+                Decision::Allow
+            );
+            assert_eq!(
+                evaluate(Some(Risk::ComputerObserve), true, full_control),
+                Decision::Deny
+            );
+        }
+    }
+
+    #[test]
+    fn full_control_allows_project_process_and_network_but_not_unknown_tools() {
         for risk in [
             Risk::ProjectWrite,
             Risk::ProcessExecution,
@@ -83,10 +107,6 @@ mod tests {
         ] {
             assert_eq!(evaluate(Some(risk), false, true), Decision::Allow);
         }
-        assert_eq!(
-            evaluate(Some(Risk::BrowserAccess), false, true),
-            Decision::Allow
-        );
         assert_eq!(evaluate(tool_risk("unknown"), false, true), Decision::Deny);
     }
 }

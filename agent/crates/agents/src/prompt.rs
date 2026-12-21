@@ -22,13 +22,12 @@ pub const CLAUDE_GUIDANCE: &str = "SunCode model guidance for Claude:\n- Match t
 const INSPECT_BEFORE_EDITING: &str =
     "- Inspect relevant files and repository instructions before editing.";
 const DISCOVERY_WITH_SHELL: &str = "- Prefer glob, grep, and read for project discovery and content search; use bash for commands that require a shell.";
-const FILE_PATHS_WITH_SHELL: &str = "- File tools (read, write, edit, glob, and grep) take paths relative to the opened project. When a task names an absolute container path under the opened project, translate it to the equivalent relative path before calling a file tool (for example, `/app/run.py` becomes `run.py` when the project root is `/app`). Use the absolute path only inside bash commands where the task explicitly requires it.";
 const KEEP_CHANGES_FOCUSED: &str =
     "- Keep changes focused and preserve existing conventions. Do not make unrelated cleanup changes.";
 const KEEP_TODOS_CURRENT: &str =
     "- For multi-step work, use todowrite and keep its statuses current.";
 const VERIFY_CHANGES: &str = "- After changes, run the most relevant focused tests, lint, or typecheck when available, and report exactly what was run.";
-const WRITE_GUIDANCE: &str = "- When overwriting an existing file with write, pass its latest sha256 as expected_sha256. A read or successful file mutation supplies the digest.";
+const WRITE_GUIDANCE: &str = "- When overwriting an existing file with write, pass its latest sha256 as expected_sha256. Use a digest returned by a tool for the current file contents.";
 const EDIT_GUIDANCE: &str = "- Use edit for targeted exact-text replacements; include enough surrounding text to make each match unique, and set replaceAll only when every match should change.";
 const PRESERVE_OTHERS_WORK: &str = "- Do not revert, reset, or discard changes you did not make.";
 const NO_BROAD_DESTRUCTION: &str = "- Unless the user clearly asked, do not run `git reset --hard`, `git checkout --`, or recursive deletes on broad paths.";
@@ -37,11 +36,10 @@ const ASK_BEFORE_WIDENING: &str =
 const STOP_BEFORE_WIDENING: &str =
     "- When the destructive target or scope is unclear, explain the blocker and do not widen the task.";
 const ASK_WHEN_BLOCKED: &str = "- If blocked, missing information, or uncertain about a destructive choice, explain the blocker and ask a focused question.";
+const REPORT_BLOCKER: &str = "- If a required decision is missing, continue safe independent work and report the remaining blocker. Do not assume permission.";
 
-/// The coding workflow for one turn. `allowed_tools` is that turn's tool
-/// scope; empty means the full catalog and keeps every rule. A narrower scope
-/// omits a rule when the tool it names is not offered, so a read-only
-/// specialist is not told to run bash, edit files, or ask the user.
+/// Render only rules that apply to the final provider catalog. An empty
+/// catalog means no tools, including when two restrictions do not overlap.
 pub fn workflow(allowed_tools: &[String]) -> String {
     let mut rules = vec!["SunCode coding workflow:".to_string()];
     if let Some(rule) = inspect_rule(allowed_tools) {
@@ -86,13 +84,14 @@ pub fn workflow(allowed_tools: &[String]) -> String {
     }
     if offers(allowed_tools, "question") {
         rules.push(ASK_WHEN_BLOCKED.to_string());
+    } else {
+        rules.push(REPORT_BLOCKER.to_string());
     }
     rules.join("\n")
 }
 
-/// Empty scope is the full catalog, so every named tool is treated as offered.
 fn offers(allowed_tools: &[String], name: &str) -> bool {
-    allowed_tools.is_empty() || allowed_tools.iter().any(|tool| tool == name)
+    allowed_tools.iter().any(|tool| tool == name)
 }
 
 fn inspect_rule(allowed_tools: &[String]) -> Option<&'static str> {
@@ -136,26 +135,17 @@ fn discovery_rule(allowed_tools: &[String]) -> Option<String> {
 }
 
 fn file_path_rule(allowed_tools: &[String]) -> Option<String> {
-    let tools = ["read", "write", "edit", "glob", "grep"]
+    let tools = ["read", "write", "edit", "delete", "glob", "grep"]
         .into_iter()
         .filter(|name| offers(allowed_tools, name))
         .collect::<Vec<_>>();
     if tools.is_empty() {
         return None;
     }
-    if tools.len() == 5 && offers(allowed_tools, "bash") {
-        return Some(FILE_PATHS_WITH_SHELL.to_string());
-    }
-    let mut rule = format!(
-        "- File tools ({}) take paths relative to the opened project. When a task names an absolute container path under the opened project, translate it to the equivalent relative path before calling a file tool (for example, `/app/run.py` becomes `run.py` when the project root is `/app`).",
+    Some(format!(
+        "- File tools ({}) use relative paths in the opened project. For an absolute path under the project root, translate it to the equivalent relative path (for example, `/app/run.py` becomes `run.py` when the project root is `/app`). For registered dependencies, use the real absolute paths shown by the host.",
         join_and(&tools)
-    );
-    if offers(allowed_tools, "bash") {
-        rule.push_str(
-            " Use the absolute path only inside bash commands where the task explicitly requires it.",
-        );
-    }
-    Some(rule)
+    ))
 }
 
 fn document_rule(allowed_tools: &[String]) -> Option<String> {
@@ -170,7 +160,7 @@ fn document_rule(allowed_tools: &[String]) -> Option<String> {
     .collect::<Vec<_>>();
     (!tools.is_empty()).then(|| {
         format!(
-            "- For PDF, Word (.doc/.docx), PowerPoint (.ppt/.pptx), Excel (.xls/.xlsx), and OpenDocument Spreadsheet (.ods) files, use {} instead of read.",
+            "- For PDF, Word (.doc/.docx), PowerPoint (.ppt/.pptx), Excel (.xls/.xlsx), and OpenDocument Spreadsheet (.ods) files, use {}.",
             join_and(&tools)
         )
     })

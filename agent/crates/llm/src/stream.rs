@@ -7,6 +7,17 @@ use tokio::sync::mpsc;
 
 const REQUEST_CHUNK_BYTES: usize = 16 * 1024;
 
+/// Only a successful terminal reason can authorize parsing and dispatching
+/// a tool batch. Unknown, filtered, or truncated finishes retain their text
+/// and usage, even when the last tool's arguments are incomplete JSON.
+pub fn finish_is_complete(reason: &str, has_calls: bool) -> bool {
+    match reason {
+        "stop" | "completed" | "end_turn" | "stop_sequence" => true,
+        "tool_calls" | "tool_use" | "function_call" => has_calls,
+        _ => false,
+    }
+}
+
 pub fn tracked_json_body(
     value: &Value,
     progress: mpsc::UnboundedSender<TransferProgressDelta>,
@@ -31,10 +42,34 @@ pub fn tracked_json_body(
     Ok(reqwest::Body::wrap_stream(body))
 }
 
-struct FunctionCallState {
-    call_id: String,
-    name: String,
-    arguments: String,
+pub(crate) struct FunctionCallState {
+    pub(crate) call_id: String,
+    pub(crate) name: String,
+    pub(crate) arguments: String,
+}
+
+pub(crate) fn parse_function_calls(
+    reason: &str,
+    calls: impl ExactSizeIterator<Item = FunctionCallState>,
+) -> Result<Vec<ToolCall>, BusinessError> {
+    if !finish_is_complete(reason, calls.len() > 0) {
+        return Ok(Vec::new());
+    }
+    calls
+        .map(|call| {
+            Ok(ToolCall {
+                call_id: call.call_id,
+                name: call.name,
+                arguments: serde_json::from_str(&call.arguments).map_err(|_| {
+                    BusinessError::new(
+                        "malformed_tool_call",
+                        "Provider returned invalid tool arguments",
+                    )
+                })?,
+                toolset_name: None,
+            })
+        })
+        .collect()
 }
 
 pub struct ResponsesSseParser {
@@ -302,31 +337,11 @@ impl ResponsesSseParser {
             error.details["response_started"] = response_started.into();
             return Err(error);
         }
-        let tool_calls = self
-            .calls
-            .into_values()
-            .map(|call| {
-                Ok(ToolCall {
-                    call_id: call.call_id,
-                    name: call.name,
-                    arguments: serde_json::from_str(&call.arguments).map_err(|_| {
-                        BusinessError::new(
-                            "malformed_tool_call",
-                            "Provider returned invalid tool arguments",
-                        )
-                    })?,
-                    toolset_name: None,
-                })
-            })
-            .collect::<Result<Vec<_>, BusinessError>>()?;
+        let tool_calls = parse_function_calls(&self.finish_reason, self.calls.into_values())?;
         Ok(Completion {
             text: self.text,
             tool_calls,
-            finish_reason: if self.finish_reason.is_empty() {
-                "completed".into()
-            } else {
-                self.finish_reason
-            },
+            finish_reason: self.finish_reason,
             usage: self.usage,
             provider_request_id: None,
             provider_response_id: self.response_id,
@@ -378,6 +393,42 @@ fn parse_usage(usage: &Value) -> Option<Usage> {
 #[cfg(test)]
 mod tests {
     use super::ResponsesSseParser;
+
+    #[test]
+    fn incomplete_response_retains_text_and_usage_without_parsing_partial_calls() {
+        for event in ["response.incomplete", "response.completed"] {
+            let mut parser = ResponsesSseParser::new("Test provider");
+            let terminal = serde_json::json!({
+                "type":event,
+                "response":{
+                    "id":"resp-partial",
+                    "usage":{"input_tokens":5,"output_tokens":3,"total_tokens":8},
+                    "output":[
+                        {"type":"message","content":[{"type":"output_text","text":"partial"}]},
+                        {"type":"function_call","call_id":"a","name":"read","arguments":"{}"},
+                        {"type":"function_call","call_id":"b","name":"write","arguments":"{"}
+                    ]
+                }
+            });
+            parser
+                .push(format!("data: {terminal}\n\n").as_bytes())
+                .unwrap();
+            let result = parser.finish();
+            if event == "response.completed" {
+                assert_eq!(result.unwrap_err().code, "malformed_tool_call");
+                continue;
+            }
+            let completion = result.unwrap();
+            assert_eq!(completion.finish_reason, "incomplete");
+            assert_eq!(completion.text, "partial");
+            assert_eq!(completion.usage.unwrap().total_tokens, 8);
+            assert_eq!(
+                completion.provider_response_id.as_deref(),
+                Some("resp-partial")
+            );
+            assert!(completion.tool_calls.is_empty());
+        }
+    }
 
     fn parse_usage(usage: &str) -> crate::Usage {
         let usage: serde_json::Value = serde_json::from_str(usage).unwrap();

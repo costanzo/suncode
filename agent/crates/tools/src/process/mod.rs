@@ -17,7 +17,7 @@ mod tree;
 pub use background::{start_background, BackgroundProcess};
 
 use crate::arguments::ProcessArguments;
-use crate::context::ProcessOutputCallback;
+use crate::context::{check_cancelled, ProcessOutputCallback};
 use crate::error::retryable;
 use crate::scope::require_project;
 use crate::support::{now_string, sha256_hex};
@@ -62,6 +62,7 @@ pub(crate) fn run(
             );
             sha256_hex(seed.as_bytes())
         });
+    check_cancelled(cancellation)?;
     let child = configure_command(Command::new(&command), args)
         .args(&command_args)
         .current_dir(cwd)

@@ -1,13 +1,13 @@
 //! Operation dispatch is intentionally explicit: one audited entry per tool.
 
 use crate::arguments::{
-    DeleteArguments, EditArguments, GlobArguments, GrepArguments, ProcessArguments,
-    ReadArguments, WebfetchArguments, WriteArguments, DocumentInspectArguments, DocumentReadArguments,
-    DocumentSearchArguments, SpreadsheetReadArguments,
+    DeleteArguments, DocumentInspectArguments, DocumentReadArguments, DocumentSearchArguments,
+    EditArguments, GlobArguments, GrepArguments, ProcessArguments, ReadArguments,
+    SpreadsheetReadArguments, WebfetchArguments, WriteArguments,
 };
-use crate::context::ExecutionContext;
+use crate::context::{check_cancelled, ExecutionContext};
 use crate::error::fatal;
-use crate::{edit, process, read, search, webfetch, write, documents};
+use crate::{documents, edit, process, read, search, webfetch, write};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use suncode_common::BusinessError;
@@ -25,6 +25,7 @@ pub(crate) fn dispatch(
         network,
         documents,
     } = context;
+    check_cancelled(cancellation)?;
     match method {
         "tool/read" => {
             // Keep the established field-level error for malformed public read calls.
@@ -57,13 +58,13 @@ pub(crate) fn dispatch(
             webfetch::execute(checkpoint_root, args, cancellation, &network)
         }),
         "tool/write" => run_typed(params, |args: WriteArguments| {
-            write::write(project_root, checkpoint_root, &args)
+            write::write(project_root, checkpoint_root, &args, cancellation)
         }),
         "tool/edit" => run_typed(params, |args: EditArguments| {
-            edit::edit(project_root, checkpoint_root, &args)
+            edit::edit(project_root, checkpoint_root, &args, cancellation)
         }),
         "tool/delete" => run_typed(params, |args: DeleteArguments| {
-            write::delete(project_root, checkpoint_root, &args)
+            write::delete(project_root, checkpoint_root, &args, cancellation)
         }),
         "tool/bash" => run_typed(params, |args: ProcessArguments| {
             process::run(

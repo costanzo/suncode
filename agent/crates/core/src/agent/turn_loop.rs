@@ -25,6 +25,7 @@ impl<'a> TurnLoop<'a> {
         context: &'a mut Continuation,
         token: CancellationToken,
     ) -> Self {
+        context.active_since = Some(Instant::now());
         Self {
             services: &runtime.services,
             children: runtime,
@@ -33,13 +34,30 @@ impl<'a> TurnLoop<'a> {
         }
     }
 
-    /// A loop for another run of the same turn, sharing these services.
-    fn resumed<'b>(&'b self, context: &'b mut Continuation) -> TurnLoop<'b> {
-        TurnLoop {
-            services: self.services,
-            children: self.children,
-            context,
-            token: self.token.clone(),
+    pub(super) fn check_active(&self) -> Result<(), BusinessError> {
+        if self.token.is_cancelled() {
+            return Err(BusinessError::new("cancelled", "Turn was cancelled"));
+        }
+        if self.context.remaining_time().is_zero() {
+            return Err(BusinessError::new(
+                "turn_timeout",
+                "Turn exceeded its active time budget",
+            ));
+        }
+        Ok(())
+    }
+
+    // Only for passive lookups. An executing provider must drain on cancellation.
+    pub(super) async fn wait_active<T>(
+        &self,
+        future: impl std::future::Future<Output = T>,
+    ) -> Result<T, BusinessError> {
+        self.check_active()?;
+        tokio::select! {
+            biased;
+            _ = self.token.cancelled() => Err(BusinessError::new("cancelled", "Turn was cancelled")),
+            _ = tokio::time::sleep(self.context.remaining_time()) => Err(BusinessError::new("turn_timeout", "Turn exceeded its active time budget")),
+            value = future => Ok(value),
         }
     }
 }
@@ -77,63 +95,86 @@ impl TurnLoop<'_> {
                 }),
             )?;
         }
-        let siblings = std::mem::take(&mut self.context.remaining_calls);
-        self.resolve_calls(siblings).await?;
-        let provider = self
-            .services
-            .providers
-            .route(&self.context.model)
-            .ok_or_else(|| BusinessError::new("model_unavailable", "model is not advertised"))?;
-        // Run on a copy, as a fresh submission does, so the suspended
-        // snapshot the caller holds is not advanced by the resumed run.
-        let mut resumed = self.context.clone();
-        let response = self
-            .resumed(&mut resumed)
-            .run(TurnStart::Resume, provider)
-            .await?;
-        db_blocking(|| {
-            self.services.store.complete_turn(
-                &self.context.session_id,
-                &self.context.submission_key,
-                &serde_json::to_value(&response).map_err(|_| {
-                    BusinessError::new("agent_unavailable", "turn response could not be stored")
-                })?,
-            )
-        })?;
-        Ok(response)
+        self.continue_siblings().await
     }
 
     pub(super) async fn continue_approved(&mut self) -> Result<TurnResponse, BusinessError> {
         if let Some(call) = self.context.pending_call.take() {
-            let approval_pin = self.context.pending_approval_pin.take();
-            self.execute_call(&call, approval_pin).await?;
+            let pending = async {
+                self.refresh_offered_tools().await?;
+                self.require_offered(&call)?;
+                let approval_pin = self.context.pending_approval_pin.take();
+                self.execute_call(&call, approval_pin).await
+            }
+            .await;
+            if let Err(error) = self.check_active().and(pending) {
+                let offset = self.sibling_offset();
+                self.stop_unfinished_calls(
+                    std::slice::from_ref(&call),
+                    offset.saturating_sub(1),
+                    &error.code,
+                )?;
+                self.stop_unfinished_calls(&self.context.remaining_calls, offset, &error.code)?;
+                return Err(error);
+            }
             self.context
                 .approved_batch_call_ids
                 .retain(|call_id| call_id != &call.call_id);
         }
+        self.continue_siblings().await
+    }
+
+    pub(super) async fn refresh_offered_tools(&mut self) -> Result<(), BusinessError> {
+        let current = self.effective_tools().await?;
+        // A continuation may lose tools, never gain tools absent from the original request.
+        self.context.offered_tools = Some(
+            current
+                .into_iter()
+                .map(|tool| tool.name)
+                .filter(|name| {
+                    self.context
+                        .offered_tools
+                        .as_ref()
+                        .is_none_or(|tools| tools.contains(name))
+                })
+                .collect(),
+        );
+        Ok(())
+    }
+
+    fn sibling_offset(&self) -> usize {
+        // Older snapshots did not store the offset. Recover it from the model message.
+        if self.context.next_tool_ordinal > 0 {
+            return self.context.next_tool_ordinal;
+        }
+        self.context
+            .messages
+            .iter()
+            .rev()
+            .find(|message| message.role == "assistant")
+            .map_or(0, |message| {
+                message
+                    .tool_calls
+                    .len()
+                    .saturating_sub(self.context.remaining_calls.len())
+            })
+    }
+
+    async fn continue_siblings(&mut self) -> Result<TurnResponse, BusinessError> {
+        let offset = self.sibling_offset();
         let siblings = std::mem::take(&mut self.context.remaining_calls);
-        self.resolve_calls(siblings).await?;
+        if !siblings.is_empty() {
+            if let Err(error) = self.refresh_offered_tools().await {
+                self.stop_unfinished_calls(&siblings, offset, &error.code)?;
+                return Err(error);
+            }
+            self.resolve_admitted_calls(siblings, offset).await?;
+        }
         let provider = self
             .services
             .providers
             .route(&self.context.model)
             .ok_or_else(|| BusinessError::new("model_unavailable", "model is not advertised"))?;
-        // Run on a copy, as a fresh submission does, so the suspended
-        // snapshot the caller holds is not advanced by the resumed run.
-        let mut resumed = self.context.clone();
-        let response = self
-            .resumed(&mut resumed)
-            .run(TurnStart::Resume, provider)
-            .await?;
-        db_blocking(|| {
-            self.services.store.complete_turn(
-                &self.context.session_id,
-                &self.context.submission_key,
-                &serde_json::to_value(&response).map_err(|_| {
-                    BusinessError::new("agent_unavailable", "turn response could not be stored")
-                })?,
-            )
-        })?;
-        Ok(response)
+        self.run(TurnStart::Resume, provider).await
     }
 }

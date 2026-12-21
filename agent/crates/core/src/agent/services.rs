@@ -33,10 +33,8 @@ pub(super) trait ChildTurns: Send + Sync {
         &'a self,
         session_id: &'a str,
         input: &'a str,
-        model: &'a str,
-        reasoning_effort: Option<&'a str>,
+        parent: &'a Continuation,
         parent_token: CancellationToken,
-        shell: Option<suncode_common::shell::ResolvedShell>,
     ) -> futures_util::future::BoxFuture<'a, Result<TurnResponse, BusinessError>>;
 }
 
@@ -45,19 +43,15 @@ impl ChildTurns for AgentRuntime {
         &'a self,
         session_id: &'a str,
         input: &'a str,
-        model: &'a str,
-        reasoning_effort: Option<&'a str>,
+        parent: &'a Continuation,
         parent_token: CancellationToken,
-        shell: Option<suncode_common::shell::ResolvedShell>,
     ) -> futures_util::future::BoxFuture<'a, Result<TurnResponse, BusinessError>> {
         Box::pin(AgentRuntime::submit_child(
             self,
             session_id,
             input,
-            model,
-            reasoning_effort,
+            parent,
             parent_token,
-            shell,
         ))
     }
 }
@@ -276,9 +270,21 @@ impl TurnServices {
         token: CancellationToken,
         approval_pin: Option<Value>,
     ) -> Result<suncode_common::tool::ToolResult, BusinessError> {
-        if tools::tool_name(call) == "bash" && context.shell.is_none() {
+        let name = tools::tool_name(call);
+        if name == "bash" && context.shell.is_none() {
             return Err(BusinessError::new("shell_context_unavailable", "This turn has no host-configured shell. Configure the Agent shell and start a new turn"));
         }
+        let remaining = context.remaining_time();
+        if remaining.is_zero() {
+            return Err(BusinessError::new(
+                "turn_timeout",
+                "Turn exceeded its active time budget",
+            ));
+        }
+        if token.is_cancelled() {
+            return Err(BusinessError::new("cancelled", "Turn was cancelled"));
+        }
+        let token = token.child_token();
         let call_key = format!("{}:{}", context.turn_id, call.call_id);
         let project_root = std::path::Path::new(&context.project_root);
         let paths = StorePathScopes {
@@ -298,27 +304,38 @@ impl TurnServices {
             call_id: context.active_call_id.clone(),
             tool_call_id: call.call_id.clone(),
         });
-        let cancellation = TokenCancellation(token);
-        provider
-            .execute(
-                ToolInvocation {
-                    name: &tools::tool_name(call),
-                    arguments: call.arguments.clone(),
-                    approval_pin,
-                },
-                ToolContext {
-                    shell: context.shell.as_ref(),
-                    project_id: &context.project_id,
-                    project_root,
-                    call_key: &call_key,
-                    timeout_ceiling: context.bash_timeout_ms.map(Duration::from_millis),
-                    paths: &paths,
-                    documents: &documents,
-                    output,
-                    cancellation: &cancellation,
-                },
-            )
-            .await
+        let cancellation = TokenCancellation(token.clone());
+        let timeout = match (name.as_ref(), context.bash_timeout_ms) {
+            ("bash", Some(limit)) => remaining.min(Duration::from_millis(limit)),
+            _ => remaining,
+        };
+        let execution = provider.execute(
+            ToolInvocation {
+                name: &name,
+                arguments: call.arguments.clone(),
+                approval_pin,
+            },
+            ToolContext {
+                shell: context.shell.as_ref(),
+                project_id: &context.project_id,
+                project_root,
+                call_key: &call_key,
+                timeout_ceiling: Some(timeout),
+                paths: &paths,
+                documents: &documents,
+                output,
+                cancellation: &cancellation,
+            },
+        );
+        tokio::pin!(execution);
+        tokio::select! {
+            result = &mut execution => result,
+            _ = tokio::time::sleep(context.remaining_time()) => {
+                // Let the provider reap processes and report any committed effect.
+                token.cancel();
+                execution.await
+            }
+        }
     }
 
     pub(super) async fn operation_in_project(
@@ -384,7 +401,7 @@ impl TurnServices {
             content: vec![suncode_llm::ContentPart {
                 kind: "text".into(),
                 text: format!(
-                    "Registered additional working directories (dependencies):\n{roots}\nThese directories use the same tool permissions and approval policy as the main project. Use their real absolute filesystem paths for file tools, bash workdir, and paths inside shell commands. Relative paths and an omitted bash workdir default to the main project. Dependency IDs and legacy dependency aliases are internal identifiers, not shell paths.\n\n{instructions}"
+                    "Registered additional working directories (dependencies):\n{roots}\nThese directories use the same tool permissions and approval policy as the main project. Use their real absolute filesystem paths. Relative paths and the default working directory refer to the main project. Dependency IDs and legacy dependency aliases are internal identifiers.\n\n{instructions}"
                 ),
             }],
             tool_calls: Vec::new(),

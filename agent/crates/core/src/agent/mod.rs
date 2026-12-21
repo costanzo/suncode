@@ -162,6 +162,12 @@ struct Continuation {
     approval_batch_failed: bool,
     remaining_calls: Vec<ToolCall>,
     #[serde(default)]
+    next_tool_ordinal: usize,
+    #[serde(default)]
+    offered_tools: Option<Vec<String>>,
+    #[serde(skip)]
+    active_since: Option<Instant>,
+    #[serde(default)]
     overflow_recovery_attempted: bool,
     #[serde(default)]
     last_tool_signature: Option<String>,
@@ -175,14 +181,15 @@ struct Continuation {
     question_rejected: bool,
     #[serde(default)]
     todos: Vec<TodoEntry>,
-    #[serde(default)]
-    loaded_instruction_paths: Vec<String>,
+    #[serde(default, rename = "loaded_instruction_versions")]
+    loaded_instruction_paths: std::collections::BTreeMap<String, String>,
     #[serde(default = "default_turn_timeout_ms")]
     turn_timeout_ms: u64,
     #[serde(default)]
     bash_timeout_ms: Option<u64>,
-    #[serde(default)]
-    full_control_override: Option<bool>,
+    // A host override is process-local. Never deserialize one as an approval.
+    #[serde(skip)]
+    host_full_control_override: Option<bool>,
     #[serde(default)]
     host_tool_allowlist: Vec<String>,
 }
@@ -195,6 +202,22 @@ impl AgentRuntime {
 }
 
 impl Continuation {
+    fn remaining_time(&self) -> Duration {
+        Duration::from_millis(self.turn_timeout_ms).saturating_sub(
+            self.active_since
+                .map_or(Duration::ZERO, |start| start.elapsed()),
+        )
+    }
+
+    fn allows_tool(&self, name: &str) -> bool {
+        let agent = self.agent();
+        agent.tools.allows(name)
+            && ((agent.is_primary() && self.allowed_tools.is_empty())
+                || self.allowed_tools.iter().any(|tool| tool == name))
+            && (self.host_tool_allowlist.is_empty()
+                || self.host_tool_allowlist.iter().any(|tool| tool == name))
+    }
+
     /// The agent running this turn. Sessions without an agent run the primary
     /// agent. An id that no longer resolves gets no capabilities rather than
     /// the primary's; its tool scope still comes from the turn snapshot.
@@ -222,6 +245,7 @@ pub struct AgentRuntime {
     services: services::TurnServices,
     cancellations: Arc<Mutex<HashMap<String, CancellationToken>>>,
     active_turns: Arc<Mutex<HashMap<String, String>>>,
+    followup_workers: Arc<Mutex<HashMap<String, bool>>>,
     session_locks: Arc<AsyncMutex<HashMap<String, Arc<AsyncMutex<()>>>>>,
     mcp: suncode_mcp::McpRuntime,
     lsp: suncode_lsp::LspRuntime,

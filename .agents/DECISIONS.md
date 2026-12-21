@@ -2,6 +2,14 @@
 
 Newest first. Historical context is retained only when it still explains a current constraint.
 
+## ADR-20261221-turn-continuity
+
+**Accepted on 2026-12-21**
+
+The harness charges a model batch once and budgets active work across suspensions. Human waiting time is excluded. Each effect rechecks live session policy unless the host has explicitly overridden it. Delegated work inherits tool restrictions and keeps independent approval grants.
+
+A durable approval records permission for the identified operation. Recovery verifies that the original exchange and pending call still match. It may dispatch an untouched call or reuse a recorded outcome when no later work has begun. If later work has begun, the stale snapshot is retired. An operation interrupted during execution is marked `unknown_completion`. This can require manual reconciliation after a crash and protects against repeated shell, browser and external effects.
+
 ## ADR-20261114-no-manual-turn-retry-ui
 
 - Date: 2026-11-14

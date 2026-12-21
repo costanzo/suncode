@@ -1,5 +1,6 @@
 use crate::arguments::{DeleteArguments, WriteArguments};
 use crate::checkpoint;
+use crate::context::check_cancelled;
 use crate::error::{fatal, retryable};
 use crate::scope::safe_relative_path;
 use crate::support::sha256_hex;
@@ -8,6 +9,7 @@ use serde_json::{json, Value};
 use std::fs;
 use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 use std::sync::Mutex;
 use suncode_common::BusinessError;
 
@@ -22,6 +24,7 @@ pub(crate) fn write(
     project_root: Option<&Path>,
     checkpoint_root: Option<&Path>,
     args: &WriteArguments,
+    cancellation: Option<&AtomicBool>,
 ) -> Result<Value, BusinessError> {
     let bytes = STANDARD
         .decode(&args.content_base64)
@@ -33,6 +36,7 @@ pub(crate) fn write(
         &bytes,
         args.expected_sha256.as_deref(),
         1024 * 1024,
+        cancellation,
     )
 }
 
@@ -43,6 +47,7 @@ pub(crate) fn write_bytes(
     bytes: &[u8],
     expected_sha256: Option<&str>,
     max_bytes: usize,
+    cancellation: Option<&AtomicBool>,
 ) -> Result<Value, BusinessError> {
     let _guard = MUTATIONS
         .lock()
@@ -70,6 +75,7 @@ pub(crate) fn write_bytes(
         (None, Some(_)) => return Err(fatal("write_conflict", "file no longer exists")),
         (None, None) => {}
     }
+    check_cancelled(cancellation)?;
     if let Some(parent) = candidate.parent() {
         ensure_parent_directory(root, parent)?;
     }
@@ -84,7 +90,14 @@ pub(crate) fn write_bytes(
         .map(|bytes| checkpoint::store(checkpoint_root, &day, bytes))
         .transpose()?;
     let current_sha256 = checkpoint::store(checkpoint_root, &day, bytes)?;
-    publish(root, path, &candidate, staged, current.as_deref())?;
+    publish(
+        root,
+        path,
+        &candidate,
+        staged,
+        current.as_deref(),
+        cancellation,
+    )?;
     // `checkpoint` is runtime metadata; the agent core records it as the
     // turn's file change and strips it before the model sees the result.
     Ok(json!({
@@ -107,6 +120,7 @@ pub(crate) fn delete(
     project_root: Option<&Path>,
     checkpoint_root: Option<&Path>,
     args: &DeleteArguments,
+    cancellation: Option<&AtomicBool>,
 ) -> Result<Value, BusinessError> {
     let _guard = MUTATIONS
         .lock()
@@ -119,6 +133,7 @@ pub(crate) fn delete(
     let (relative, candidate, current) = target(root, path)?;
     let current = current.ok_or(fatal("not_found", "file does not exist"))?;
     check_unchanged(&current, &args.expected_sha256)?;
+    check_cancelled(cancellation)?;
     let checkpoint_root = checkpoint_root.ok_or(fatal(
         "project_unconfigured",
         "checkpoint storage is not configured",
@@ -126,6 +141,7 @@ pub(crate) fn delete(
     let day = checkpoint::today();
     let baseline_sha256 = checkpoint::store(checkpoint_root, &day, &current)?;
     recheck(root, path, Some(&current))?;
+    check_cancelled(cancellation)?;
     fs::remove_file(&candidate)
         .map_err(|_| retryable("delete_failed", "file could not be deleted"))?;
     Ok(json!({
@@ -277,9 +293,11 @@ fn publish(
     candidate: &Path,
     staged: tempfile::NamedTempFile,
     baseline: Option<&[u8]>,
+    cancellation: Option<&AtomicBool>,
 ) -> Result<(), BusinessError> {
     // Re-resolve containment and content after staging and checkpoint storage.
     recheck(root, path, baseline)?;
+    check_cancelled(cancellation)?;
     if baseline.is_none() {
         staged.persist_noclobber(candidate).map_err(|error| {
             if error.error.kind() == ErrorKind::AlreadyExists {
@@ -348,6 +366,28 @@ mod tests {
     use super::*;
 
     #[test]
+    fn cancellation_after_staging_prevents_publication_and_cleans_up() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path().canonicalize().unwrap();
+        let path = root.join("file");
+        for baseline in [None, Some(b"before".as_slice())] {
+            if let Some(bytes) = baseline {
+                fs::write(&path, bytes).unwrap();
+            }
+            let staged = stage(&path, b"after", baseline.is_some()).unwrap();
+            let cancelled = AtomicBool::new(true);
+            let error =
+                publish(&root, "file", &path, staged, baseline, Some(&cancelled)).unwrap_err();
+            assert_eq!(error.code, "cancelled");
+            assert_eq!(fs::read(&path).ok().as_deref(), baseline);
+            assert_eq!(
+                fs::read_dir(&root).unwrap().count(),
+                usize::from(baseline.is_some())
+            );
+        }
+    }
+
+    #[test]
     fn readers_never_observe_partial_publication() {
         use std::sync::atomic::{AtomicBool, Ordering};
         let directory = tempfile::tempdir().unwrap();
@@ -375,7 +415,7 @@ mod tests {
                         (&second, &first)
                     };
                     let staged = stage(&path, next, true).unwrap();
-                    publish(&root, "file", &path, staged, Some(baseline))?;
+                    publish(&root, "file", &path, staged, Some(baseline), None)?;
                 }
                 Ok(())
             })();
@@ -394,7 +434,7 @@ mod tests {
         let staged = stage(&path, b"after", true).unwrap();
         fs::write(&path, b"external").unwrap();
         assert_eq!(
-            publish(&root, "file", &path, staged, Some(b"before"))
+            publish(&root, "file", &path, staged, Some(b"before"), None)
                 .unwrap_err()
                 .code,
             "write_conflict"
@@ -404,7 +444,7 @@ mod tests {
         let staged = stage(&path, b"after", false).unwrap();
         fs::write(&path, b"creator").unwrap();
         assert_eq!(
-            publish(&root, "file", &path, staged, None)
+            publish(&root, "file", &path, staged, None, None)
                 .unwrap_err()
                 .code,
             "write_conflict"
@@ -426,6 +466,7 @@ mod tests {
             b"after",
             Some(&sha256_hex(b"before")),
             1024,
+            None,
         );
         assert!(result.is_err());
         assert_eq!(fs::read(root.join("file")).unwrap(), b"before");
@@ -453,6 +494,7 @@ mod tests {
                             bytes,
                             Some(&sha256_hex(b"before")),
                             1024,
+                            None,
                         )
                     })
                 })
@@ -496,6 +538,7 @@ mod tests {
             b"after",
             Some(&sha256_hex(b"before")),
             1024,
+            None,
         )
         .unwrap();
         assert_eq!(fs::read(&path).unwrap(), b"after");

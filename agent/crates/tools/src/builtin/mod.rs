@@ -174,16 +174,30 @@ fn prepare(
         context.shell,
     )?;
     if invocation.name == "bash" {
+        params["idempotency_key"] = json!(context.call_key);
         if let Some(ceiling) = context.timeout_ceiling {
-            let ceiling = u64::try_from(ceiling.as_millis()).unwrap_or(u64::MAX);
+            // Process timeouts have millisecond resolution. Never expire the
+            // process before the enclosing turn's remaining fraction of a ms.
+            let ceiling = u64::try_from(ceiling.as_nanos().div_ceil(1_000_000)).unwrap_or(u64::MAX);
             let requested = params
                 .get("timeout_ms")
                 .and_then(Value::as_u64)
                 .unwrap_or(DEFAULT_BASH_TIMEOUT_MS);
             params["timeout_ms"] = json!(requested.min(ceiling));
         }
+    } else if invocation.name == "webfetch" {
+        if let Some(ceiling) = context.timeout_ceiling {
+            if ceiling.is_zero() {
+                return Err(BusinessError::new("turn_timeout", "Turn budget exhausted"));
+            }
+            // WebFetch accepts fractional seconds. Keep the tool's shorter
+            // default or an explicit request below the host's ceiling.
+            let requested = params["timeout"]
+                .as_f64()
+                .unwrap_or(crate::webfetch::DEFAULT_TIMEOUT_SECONDS);
+            params["timeout"] = json!(requested.min(ceiling.as_secs_f64()));
+        }
     }
-    params["idempotency_key"] = json!(context.call_key);
     Ok((root, params, dependency_id))
 }
 
@@ -197,6 +211,9 @@ impl BuiltinTools {
         params: Value,
         context: &ToolContext<'_>,
     ) -> Result<Value, BusinessError> {
+        if context.cancellation.is_cancelled() {
+            return Err(BusinessError::new("cancelled", "tool call was cancelled"));
+        }
         let operations = self.operations.clone();
         let cancelled = Arc::new(AtomicBool::new(false));
         let output = context.output.clone();

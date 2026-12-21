@@ -65,7 +65,7 @@ The CLI never combines standalone snapshot and subscription calls as if they wer
 
 ## Approvals and questions
 
-The implemented CLI never reads an approval or question answer from stdin after the turn prompt has been consumed. `run` and `session resume` return exit status 4 for either suspension. Without a matching pre-authorized policy profile, an operation requiring approval fails closed and a structured question produces the documented non-interactive outcome.
+The implemented CLI never reads an approval or question answer from stdin after the turn prompt has been consumed. `run` and `session resume` return exit status 4 for either suspension. With `SUNCODE_NON_INTERACTIVE=true`, the agent omits `question` from the catalog and returns a recoverable `tool_unavailable` result for a stray question. It creates no new pending question in this mode. A pending interaction from another run still blocks resume.
 
 The initial interactive CLI may ship before named non-interactive policy profiles. General-purpose CI execution is not complete until Rust core owns persisted or explicitly selected profiles with bounded risk, project, command, network, and external-tool grants. CLI flags may select a profile but cannot implement or widen policy themselves.
 
@@ -133,7 +133,7 @@ The `--log-output` global option controls only the Rust diagnostic logger's cons
 
 CLI startup selects the process environment source for `suncode-config`. Avalonia and the blocking/native default host select the disabled source, so inherited `SUNCODE_*` variables do not change desktop behavior. Provider credentials are entered through `auth set` and resolve exclusively from the system credential store; provider API-key environment variables are not read.
 
-Runtime CLI overrides include `SUNCODE_FULL_CONTROL`, `SUNCODE_TOOL_ALLOWLIST` (comma-separated tool names), `SUNCODE_TURN_TIMEOUT_MS`, `SUNCODE_BASH_TIMEOUT_MS`, and `SUNCODE_TOOL_CALL_LIMIT`. Runtime values resolve environment over session, project, and global SQLite settings. The effective tool ceiling is intersected with specialist and host capability ceilings, the bash timeout is capped rather than expanded by a turn request, and permanent hard-deny command rules remain unconditional. The effective runtime configuration is snapshotted when a turn is admitted.
+Runtime CLI overrides include `SUNCODE_FULL_CONTROL`, `SUNCODE_TOOL_ALLOWLIST` (comma-separated tool names), `SUNCODE_TURN_TIMEOUT_MS`, `SUNCODE_BASH_TIMEOUT_MS`, and `SUNCODE_TOOL_CALL_LIMIT`. Runtime values resolve environment over session, project, and global SQLite settings. The effective tool ceiling is intersected with specialist and host capability ceilings, the bash timeout is capped rather than expanded by a turn request, and permanent hard-deny command rules remain unconditional. Turn limits are resolved at admission. Each operation checks current session Full Control unless the host explicitly overrides it. Human waits consume no active time.
 
 ## Packaging
 

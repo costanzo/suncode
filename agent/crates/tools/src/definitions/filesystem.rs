@@ -96,7 +96,7 @@ pub(super) fn grep() -> (&'static str, &'static str, Value) {
 pub(super) fn write() -> (&'static str, &'static str, Value) {
     (
         "write",
-        "Write UTF-8 content to one project file after approval. When updating an existing file, pass the latest sha256 from read, write, or edit as expected_sha256. Omit expected_sha256 for a new file. Returns the written file's sha256.",
+        "Write UTF-8 content to one project file after approval. When updating an existing file, pass the latest sha256 from read, write, or edit as expected_sha256. Before creating a file, check the target directory and its ancestors for instructions when available. In each directory, use the first readable, nonempty file among AGENTS.override.md, AGENTS.md and CLAUDE.md, in that order. Omit expected_sha256 for a new file. Returns the written file's sha256.",
         json!({
             "type": "object",
             "required": ["path", "content"],

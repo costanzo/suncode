@@ -137,7 +137,7 @@ impl AgentRuntime {
             }),
         )?;
         if decision == "deny" {
-            self.clear_queued_messages(&continuation.session_id);
+            self.demote_steering(&continuation.session_id);
             if let Some(call) = continuation.pending_call.take() {
                 self.services.tool_state(
                     &continuation,
@@ -178,84 +178,8 @@ impl AgentRuntime {
                 )
             })?;
         }
-        let token = CancellationToken::new();
-        self.cancellations
-            .lock()
-            .map_err(|_| BusinessError::new("agent_unavailable", "cancellation state unavailable"))?
-            .insert(continuation.turn_id.clone(), token.clone());
-        self.active_turns
-            .lock()
-            .map_err(|_| BusinessError::new("agent_unavailable", "turn state unavailable"))?
-            .insert(
-                continuation.session_id.clone(),
-                continuation.turn_id.clone(),
-            );
-        let agent = self.clone();
-        let approval_id = approval_id.to_string();
-        tokio::spawn(async move {
-            let session_lock = agent.session_lock(&continuation.session_id).await;
-            let _guard = session_lock.lock().await;
-            let result = TurnLoop::new(&agent, &mut continuation, token)
-                .continue_approved()
-                .await;
-            let suspended_again = result
-                .as_ref()
-                .err()
-                .is_some_and(|error| states::suspends_turn(&error.code));
-            if let Err(error) = agent.persist_child_invocation_outcome(&continuation, &result) {
-                logging::write_business_error(
-                    "subagent",
-                    "persist_approval_outcome",
-                    &error,
-                    format!(
-                        "session={} turn={}",
-                        continuation.session_id, continuation.turn_id
-                    ),
-                );
-            }
-            let status = if result.is_ok() || suspended_again {
-                "completed"
-            } else {
-                "failed"
-            };
-            let _ = db_blocking(|| agent.services.store.finish_suspended(&approval_id, status));
-            if let Err(error) = &result {
-                logging::write_business_error(
-                    "turn",
-                    "continue_approval",
-                    error,
-                    format!(
-                        "session={} turn={}",
-                        continuation.session_id, continuation.turn_id
-                    ),
-                );
-                if !suspended_again {
-                    agent.clear_queued_messages(&continuation.session_id);
-                    let _ = agent.services.turn_state(
-                        &continuation,
-                        states::failed_turn_state(&error.code),
-                        Some(&error.code),
-                    );
-                    let _ = db_blocking(|| {
-                        agent.services.store.fail_turn(
-                        &continuation.session_id,
-                        &continuation.submission_key,
-                        &json!({"code":error.code,"message":error.message,"details":error.details}),
-                    )
-                    });
-                }
-            }
-            agent
-                .cancellations
-                .lock()
-                .ok()
-                .map(|mut values| values.remove(&continuation.turn_id));
-            agent
-                .active_turns
-                .lock()
-                .ok()
-                .map(|mut values| values.remove(&continuation.session_id));
-        });
+        self.resume_turn(continuation, approval_id.to_owned())
+            .await?;
         Ok(true)
     }
 
@@ -289,7 +213,7 @@ impl AgentRuntime {
         else {
             return Ok(false);
         };
-        let mut continuation: Continuation =
+        let continuation: Continuation =
             serde_json::from_value(suspended.snapshot).map_err(|_| {
                 BusinessError::new("agent_unavailable", "question continuation is invalid")
             })?;
@@ -313,6 +237,25 @@ impl AgentRuntime {
             })
         };
         self.services.emit(&continuation.session_id, event)?;
+        self.resume_turn(continuation, request_id.to_owned())
+            .await?;
+        Ok(true)
+    }
+
+    /// Approval, question and startup recovery share the same session ownership
+    /// and terminal behavior. Wait for the suspending owner to release its token
+    /// before registering a new one for the same turn.
+    pub(super) async fn resume_turn(
+        &self,
+        mut continuation: Continuation,
+        request_id: String,
+    ) -> Result<(), BusinessError> {
+        let guard = self
+            .session_lock(&continuation.session_id)
+            .await
+            .lock_owned()
+            .await;
+        self.ensure_running()?;
         let token = CancellationToken::new();
         self.cancellations
             .lock()
@@ -326,17 +269,41 @@ impl AgentRuntime {
                 continuation.turn_id.clone(),
             );
         let agent = self.clone();
-        let request_id = request_id.to_string();
         tokio::spawn(async move {
-            let session_lock = agent.session_lock(&continuation.session_id).await;
-            let _guard = session_lock.lock().await;
-            let result = TurnLoop::new(&agent, &mut continuation, token)
-                .continue_question()
-                .await;
+            let result = async {
+                let host = agent
+                    .services
+                    .config
+                    .runtime(&Default::default())
+                    .map_err(BusinessError::invalid)?;
+                continuation.host_full_control_override = host.full_control;
+                let question = continuation
+                    .pending_call
+                    .as_ref()
+                    .is_some_and(|call| call.name == "question");
+                let mut turn = TurnLoop::new(&agent, &mut continuation, token);
+                if question {
+                    turn.continue_question().await
+                } else {
+                    turn.continue_approved().await
+                }
+            }
+            .await;
             let suspended_again = result
                 .as_ref()
                 .err()
                 .is_some_and(|error| states::suspends_turn(&error.code));
+            if let Err(error) = agent.persist_child_invocation_outcome(&continuation, &result) {
+                logging::write_business_error(
+                    "subagent",
+                    "persist_resume_outcome",
+                    &error,
+                    format!(
+                        "session={} turn={}",
+                        continuation.session_id, continuation.turn_id
+                    ),
+                );
+            }
             let status = if result.is_ok() || suspended_again {
                 "completed"
             } else {
@@ -346,7 +313,7 @@ impl AgentRuntime {
             if let Err(error) = &result {
                 logging::write_business_error(
                     "turn",
-                    "continue_question",
+                    "resume_turn",
                     error,
                     format!(
                         "session={} turn={}",
@@ -354,18 +321,23 @@ impl AgentRuntime {
                     ),
                 );
                 if !suspended_again {
-                    agent.clear_queued_messages(&continuation.session_id);
+                    agent.demote_steering(&continuation.session_id);
                     let _ = agent.services.turn_state(
                         &continuation,
                         states::failed_turn_state(&error.code),
                         Some(&error.code),
                     );
+                    let failure = json!({
+                        "code": error.code,
+                        "message": error.message,
+                        "details": error.details,
+                    });
                     let _ = db_blocking(|| {
                         agent.services.store.fail_turn(
-                        &continuation.session_id,
-                        &continuation.submission_key,
-                        &json!({"code":error.code,"message":error.message,"details":error.details}),
-                    )
+                            &continuation.session_id,
+                            &continuation.submission_key,
+                            &failure,
+                        )
                     });
                 }
             }
@@ -379,7 +351,14 @@ impl AgentRuntime {
                 .lock()
                 .ok()
                 .map(|mut values| values.remove(&continuation.session_id));
+            if continuation.agent_id.is_none()
+                && matches!(result, Ok(TurnResponse::Completed { .. }))
+            {
+                agent.demote_steering(&continuation.session_id);
+                drop(guard);
+                agent.schedule_followups(&continuation.session_id);
+            }
         });
-        Ok(true)
+        Ok(())
     }
 }

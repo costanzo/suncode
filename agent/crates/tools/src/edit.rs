@@ -7,6 +7,7 @@ use crate::write;
 use serde_json::{json, Value};
 use std::io::Read;
 use std::path::Path;
+use std::sync::atomic::AtomicBool;
 use suncode_common::BusinessError;
 
 const MAX_MATCHES: usize = 10_000;
@@ -132,6 +133,7 @@ pub(crate) fn edit(
     project_root: Option<&Path>,
     checkpoint_root: Option<&Path>,
     args: &EditArguments,
+    cancellation: Option<&AtomicBool>,
 ) -> Result<Value, BusinessError> {
     if args.replacements.is_empty() || args.replacements.len() > 200 {
         return Err(fatal(
@@ -292,6 +294,7 @@ pub(crate) fn edit(
         &encoding.encode(&output),
         Some(&baseline),
         MAX_EDIT_BYTES,
+        cancellation,
     )?;
     result["operation"] = json!("edit");
     result["source_sha256"] = json!(baseline);

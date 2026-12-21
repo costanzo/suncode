@@ -61,25 +61,110 @@ pub(super) enum TurnStart {
     Resume,
 }
 
+pub(super) use suncode_llm::finish_is_complete;
+
 impl TurnLoop<'_> {
+    pub(super) async fn effective_tools(
+        &self,
+    ) -> Result<Vec<suncode_llm::ToolDefinition>, BusinessError> {
+        self.check_active()?;
+        if !self
+            .services
+            .providers
+            .supports_tool_use(&self.context.model)
+        {
+            return Ok(Vec::new());
+        }
+        let agent = self.context.agent();
+        let mut tool_definitions = suncode_tool::definitions::all();
+        let lsp_enabled = db_blocking(|| {
+            self.services.store.language_servers().map(|servers| {
+                servers.iter().any(|server| {
+                    server.enabled
+                        && server.config.project_id.as_deref()
+                            == Some(self.context.project_id.as_str())
+                })
+            })
+        })?;
+        if agent.can_delegate {
+            tool_definitions.push(delegate_agent_definition());
+        }
+        if agent.can_use_external_tools {
+            // The static set already lists the built-in tools; add only
+            // tools that providers contribute beyond it.
+            let catalog = suncode_common::tool::CatalogContext {
+                project_id: &self.context.project_id,
+                computer_use: self
+                    .services
+                    .providers
+                    .supports_computer_use(&self.context.model),
+            };
+            let provider_tools = self
+                .wait_active(self.services.tool_providers.catalog(&catalog))
+                .await?
+                .into_iter()
+                .filter(|tool| {
+                    !tool_definitions
+                        .iter()
+                        .any(|existing| existing.name == tool.name)
+                })
+                .collect::<Vec<_>>();
+            logging::debug(
+                "agent.tools",
+                format!(
+                    "provider_catalog session={} project={} count={}",
+                    self.context.session_id,
+                    self.context.project_id,
+                    provider_tools.len()
+                ),
+            );
+            tool_definitions.extend(provider_tools);
+        }
+        // Host settings can narrow a restored snapshot after a restart.
+        let host = self
+            .services
+            .config
+            .runtime(&Default::default())
+            .map_err(BusinessError::invalid)?;
+        tool_definitions.retain(|definition| {
+            let name = definition.name.as_str();
+            let interactive = !self.services.non_interactive;
+            self.context.allows_tool(name)
+                && host
+                    .tool_allowlist
+                    .as_ref()
+                    .is_none_or(|scope| scope.contains(name))
+                && match name {
+                    "question" => interactive && agent.can_ask_user,
+                    "bash" => self.context.shell.is_some(),
+                    "skill" => agent.can_use_skills,
+                    _ if name.starts_with("browser_") => {
+                        interactive && self.services.host_capabilities.browser_use
+                    }
+                    _ if name.starts_with("computer_") => {
+                        interactive
+                            && self.services.host_capabilities.computer_use
+                            && self
+                                .services
+                                .providers
+                                .supports_computer_use(&self.context.model)
+                    }
+                    _ if suncode_lsp::is_lsp_tool(name) => lsp_enabled,
+                    _ => true,
+                }
+        });
+        Ok(tool_definitions)
+    }
+
     /// Retries one immutable provider request, never the tools that produced it.
     pub(super) async fn complete_with_retries(
         &mut self,
         provider: &ModelRoute,
-        started: Instant,
         llm_messages: &[suncode_llm::Message],
         tool_definitions: &[suncode_llm::ToolDefinition],
     ) -> Result<suncode_llm::Completion, BusinessError> {
         for attempt in 0..=MAX_PROVIDER_RETRIES {
-            if self.token.is_cancelled() {
-                return Err(BusinessError::new("cancelled", "Turn was cancelled"));
-            }
-            if started.elapsed() >= Duration::from_millis(self.context.turn_timeout_ms) {
-                return Err(BusinessError::new(
-                    "turn_timeout",
-                    "Turn exceeded its wall-clock budget",
-                ));
-            }
+            self.check_active()?;
             let exchange_id = suncode_common::id::new(suncode_common::id::IdKind::Exchange);
             self.context.active_call_id = Some(exchange_id.clone());
             self.services.emit(
@@ -120,8 +205,7 @@ impl TurnLoop<'_> {
                     delta_sender,
                 );
                 tokio::pin!(provider_call);
-                let turn_remaining = Duration::from_millis(self.context.turn_timeout_ms)
-                    .saturating_sub(started.elapsed());
+                let turn_remaining = self.context.remaining_time();
                 let turn_deadline = tokio::time::sleep(turn_remaining);
                 tokio::pin!(turn_deadline);
                 let result = loop {
@@ -187,7 +271,14 @@ impl TurnLoop<'_> {
                 })
             };
             let error = match result {
-                Ok(completion) => return Ok(completion),
+                Ok(completion) => match db_blocking(|| {
+                    self.services
+                        .store
+                        .validate_tool_call_ids(&self.context.turn_id, &completion.tool_calls)
+                }) {
+                    Ok(()) => return Ok(completion),
+                    Err(error) => error,
+                },
                 Err(error) => error,
             };
             self.services.emit(
@@ -211,8 +302,7 @@ impl TurnLoop<'_> {
             let delay_ms = (1000_u64 << attempt)
                 .saturating_add(jitter)
                 .max(error.details["retry_after_ms"].as_u64().unwrap_or(0));
-            let remaining = Duration::from_millis(self.context.turn_timeout_ms)
-                .saturating_sub(started.elapsed());
+            let remaining = self.context.remaining_time();
             // Surface the provider's own failure so the user sees the real
             // cause (for example a rate limit) instead of a generic timeout.
             if Duration::from_millis(delay_ms) >= remaining {
@@ -244,7 +334,6 @@ impl TurnLoop<'_> {
         start: TurnStart,
         provider: ModelRoute,
     ) -> Result<TurnResponse, BusinessError> {
-        let started = Instant::now();
         match start {
             TurnStart::Submit(message) => {
                 self.services
@@ -269,116 +358,46 @@ impl TurnLoop<'_> {
         }
         self.services
             .turn_state(self.context, TurnState::Preparing, None)?;
-        let base_system_messages = system_prompt::build_messages(system_prompt::PromptContext {
-            shell: self.context.shell.as_ref(),
-            model_id: &self.context.model,
-            provider_id: &provider.provider_id,
-            project_root: &self.context.project_root,
-            session_started_at: &self.context.session_started_at,
-            non_interactive: self.services.non_interactive,
-            host_capabilities: self.services.host_capabilities,
-            allowed_tools: &self.context.allowed_tools,
-            agent: self.context.agent(),
-            dependency_context: self
-                .services
-                .dependency_context_message(&self.context.project_id)?,
-            skill_guidance: if self.context.agent().can_use_skills {
-                skill_guidance(
-                    &self.context.project_root,
-                    Some(&self.services.config.user_directory),
-                )
-            } else {
-                None
-            },
-        })?;
+        let mut base_system_messages = Vec::new();
+        let mut prompt_tools = Vec::new();
         while self.context.iterations < 1024 {
-            if self.token.is_cancelled() {
-                return self
-                    .services
-                    .fail_context(self.context, "cancelled", "Turn was cancelled");
-            }
-            if started.elapsed() > Duration::from_millis(self.context.turn_timeout_ms) {
-                return self.services.fail_context(
-                    self.context,
-                    "turn_timeout",
-                    "Turn exceeded its wall-clock budget",
-                );
-            }
+            self.check_active()?;
             self.drain_queued_messages()?;
             self.context.iterations += 1;
             self.services
                 .turn_state(self.context, TurnState::CallingModel, None)?;
-            let agent = self.context.agent();
-            let mut tool_definitions = suncode_tool::definitions::all();
-            let lsp_enabled = db_blocking(|| {
-                self.services.store.language_servers().map(|servers| {
-                    servers.iter().any(|server| {
-                        server.enabled
-                            && server.config.project_id.as_deref()
-                                == Some(self.context.project_id.as_str())
-                    })
-                })
-            })?;
-            if !lsp_enabled {
-                tool_definitions.retain(|definition| !suncode_lsp::is_lsp_tool(&definition.name));
+            let tool_definitions = self.effective_tools().await?;
+            let names: Vec<_> = tool_definitions
+                .iter()
+                .map(|tool| tool.name.clone())
+                .collect();
+            if base_system_messages.is_empty() || prompt_tools != names {
+                base_system_messages =
+                    system_prompt::build_messages(system_prompt::PromptContext {
+                        shell: self.context.shell.as_ref(),
+                        model_id: &self.context.model,
+                        provider_id: &provider.provider_id,
+                        project_root: &self.context.project_root,
+                        session_started_at: &self.context.session_started_at,
+                        non_interactive: self.services.non_interactive,
+                        host_capabilities: self.services.host_capabilities,
+                        allowed_tools: &names,
+                        agent: self.context.agent(),
+                        dependency_context: self
+                            .services
+                            .dependency_context_message(&self.context.project_id)?,
+                        skill_guidance: if names.iter().any(|name| name == "skill") {
+                            skill_guidance(
+                                &self.context.project_root,
+                                Some(&self.services.config.user_directory),
+                            )
+                        } else {
+                            None
+                        },
+                    })?;
+                prompt_tools.clone_from(&names);
             }
-            if !agent.can_ask_user {
-                tool_definitions.retain(|definition| definition.name != "question");
-            }
-            if agent.can_delegate {
-                tool_definitions.push(delegate_agent_definition());
-            }
-            if agent.can_use_external_tools {
-                // The static set already lists the built-in tools; add only
-                // tools that providers contribute beyond it.
-                let catalog = suncode_common::tool::CatalogContext {
-                    project_id: &self.context.project_id,
-                    computer_use: self
-                        .services
-                        .providers
-                        .supports_computer_use(&self.context.model),
-                };
-                let provider_tools = self
-                    .services
-                    .tool_providers
-                    .catalog(&catalog)
-                    .await
-                    .into_iter()
-                    .filter(|tool| {
-                        !tool_definitions
-                            .iter()
-                            .any(|existing| existing.name == tool.name)
-                    })
-                    .collect::<Vec<_>>();
-                logging::debug(
-                    "agent.tools",
-                    format!(
-                        "provider_catalog session={} project={} count={}",
-                        self.context.session_id,
-                        self.context.project_id,
-                        provider_tools.len()
-                    ),
-                );
-                tool_definitions.extend(provider_tools);
-            }
-            // The agent's tool scope, snapshotted at admission; empty means
-            // the full catalog.
-            if !self.context.allowed_tools.is_empty() {
-                tool_definitions.retain(|definition| {
-                    self.context
-                        .allowed_tools
-                        .iter()
-                        .any(|allowed| allowed == &definition.name)
-                });
-            }
-            if !self.context.host_tool_allowlist.is_empty() {
-                tool_definitions.retain(|definition| {
-                    self.context
-                        .host_tool_allowlist
-                        .iter()
-                        .any(|allowed| allowed == &definition.name)
-                });
-            }
+            self.context.offered_tools = Some(names);
             let fixed_request_tokens =
                 serde_json::to_string(&(&base_system_messages, &tool_definitions))
                     .map(|value| value.len().div_ceil(4))
@@ -407,7 +426,9 @@ impl TurnLoop<'_> {
                 self.generate_compaction_summary(&mut prompt, &provider)
                     .await?;
             }
-            if prompt.retained_tokens > prompt.max_retained_tokens {
+            if prompt.max_retained_tokens == 0
+                || prompt.retained_tokens > prompt.max_retained_tokens
+            {
                 return self.services.fail_context(
                     self.context,
                     "context_budget_exceeded",
@@ -417,9 +438,8 @@ impl TurnLoop<'_> {
             if prompt.compacted {
                 self.services
                     .emit_context_compacted(self.context, &prompt)?;
-            }
-            if prompt.compacted {
                 self.context.messages = prompt.messages;
+                self.context.loaded_instruction_paths.clear();
             }
             let mut llm_messages = base_system_messages.clone();
             llm_messages.extend(
@@ -433,7 +453,7 @@ impl TurnLoop<'_> {
                     .collect::<Result<Vec<_>, _>>()?,
             );
             let result = self
-                .complete_with_retries(&provider, started, &llm_messages, &tool_definitions)
+                .complete_with_retries(&provider, &llm_messages, &tool_definitions)
                 .await;
             let result = match result {
                 Ok(result) => result,
@@ -443,22 +463,17 @@ impl TurnLoop<'_> {
                         && error.details["response_started"].as_bool() != Some(true)
                     {
                         self.context.overflow_recovery_attempted = true;
-                        let mut forced = context::force_compact(
-                            &self.context.messages,
-                            self.services
-                                .providers
-                                .limits(&self.context.model)
-                                .and_then(|limits| limits.max_input_tokens)
-                                .and_then(|value| usize::try_from(value).ok())
-                                .unwrap_or(context::DEFAULT_CONTEXT_WINDOW_TOKENS),
-                        );
+                        let mut forced = context::force_compact(&self.context.messages);
                         if forced.compacted {
                             self.generate_compaction_summary(&mut forced, &provider)
                                 .await?;
-                            self.context.messages = forced.messages.clone();
-                            self.services
-                                .emit_context_compacted(self.context, &forced)?;
-                            continue;
+                            if forced.retained_tokens <= forced.max_retained_tokens {
+                                self.services
+                                    .emit_context_compacted(self.context, &forced)?;
+                                self.context.messages = forced.messages;
+                                self.context.loaded_instruction_paths.clear();
+                                continue;
+                            }
                         }
                     }
                     return Err(error);
@@ -476,19 +491,9 @@ impl TurnLoop<'_> {
                     "Provider output exceeded its budget",
                 );
             }
-            let usage = result.usage.as_ref().map(Usage::without_breakdown);
+            self.record_usage(result.usage.as_ref())?;
             let tool_calls = result.tool_calls.clone();
-            if let Some(usage) = &usage {
-                self.context.usage.add(usage);
-                self.services.emit(
-                    &self.context.session_id,
-                    EventPayload::UsageUpdated(UsageUpdatedPayload {
-                        turn_id: self.context.turn_id.clone(),
-                        usage: self.context.usage.clone(),
-                    }),
-                )?;
-            }
-            let assistant = Message {
+            let mut assistant = Message {
                 role: "assistant".into(),
                 content: if result.text.is_empty() {
                     Vec::new()
@@ -511,6 +516,11 @@ impl TurnLoop<'_> {
                     finish_reason: result.finish_reason.clone(),
                 }),
             )?;
+            let complete = finish_is_complete(&result.finish_reason, !tool_calls.is_empty());
+            if !complete {
+                // The trace retains the provider payload. Partial calls cannot enter replay history.
+                assistant.tool_calls.clear();
+            }
             self.context.messages.push(assistant.clone());
             self.services.emit(
                 &self.context.session_id,
@@ -523,23 +533,23 @@ impl TurnLoop<'_> {
                     finish_reason: result.finish_reason.clone(),
                 }),
             )?;
+            self.check_active()?;
+            if !complete {
+                return Err(BusinessError::new(
+                    "provider_incomplete",
+                    format!(
+                        "Provider stopped before completing its response ({})",
+                        result.finish_reason
+                    ),
+                )
+                .details(json!({"finish_reason": result.finish_reason})));
+            }
             if tool_calls.is_empty() {
                 if self.drain_queued_messages()? {
                     self.services
                         .turn_state(self.context, TurnState::Preparing, None)?;
                     continue;
                 }
-                self.services
-                    .turn_state(self.context, TurnState::Completed, None)?;
-                self.services.emit(
-                    &self.context.session_id,
-                    EventPayload::TurnCompleted(TurnCompletedPayload {
-                        turn_id: self.context.turn_id.clone(),
-                        usage: self.context.usage.clone(),
-                        iterations: self.context.iterations,
-                        tool_calls: self.context.tool_calls,
-                    }),
-                )?;
                 let response = TurnResponse::Completed {
                     turn_id: self.context.turn_id.clone(),
                     message: assistant,
@@ -559,6 +569,35 @@ impl TurnLoop<'_> {
                         })?,
                     )
                 })?;
+                // Once the response is committed, a failed notification cannot turn it
+                // into a failed submission or invite another execution.
+                if let Err(error) =
+                    self.services
+                        .turn_state(self.context, TurnState::Completed, None)
+                {
+                    logging::write_business_error(
+                        "turn",
+                        "publish_completed_state",
+                        &error,
+                        "response persisted",
+                    );
+                }
+                if let Err(error) = self.services.emit(
+                    &self.context.session_id,
+                    EventPayload::TurnCompleted(TurnCompletedPayload {
+                        turn_id: self.context.turn_id.clone(),
+                        usage: self.context.usage.clone(),
+                        iterations: self.context.iterations,
+                        tool_calls: self.context.tool_calls,
+                    }),
+                ) {
+                    logging::write_business_error(
+                        "turn",
+                        "publish_completion",
+                        &error,
+                        "response persisted",
+                    );
+                }
                 return Ok(response);
             }
             self.services
@@ -634,49 +673,31 @@ impl TurnLoop<'_> {
         Ok(true)
     }
 
+    fn record_usage(&mut self, usage: Option<&Usage>) -> Result<(), BusinessError> {
+        if let Some(usage) = usage {
+            self.context.usage.add(usage);
+            self.services.emit(
+                &self.context.session_id,
+                EventPayload::UsageUpdated(UsageUpdatedPayload {
+                    turn_id: self.context.turn_id.clone(),
+                    usage: self.context.usage.clone(),
+                }),
+            )?;
+        }
+        Ok(())
+    }
+
     pub(super) async fn generate_compaction_summary(
         &mut self,
         result: &mut context::ContextBuildResult,
         provider: &ModelRoute,
     ) -> Result<(), BusinessError> {
-        if result.dropped_messages == 0 || self.token.is_cancelled() {
+        if result.dropped_messages == 0 || result.summary_input.is_empty() {
             return Ok(());
         }
-        let dropped =
-            &self.context.messages[..result.dropped_messages.min(self.context.messages.len())];
-        let mut excerpts = Vec::new();
-        let mut remaining = 48_000usize;
-        for message in dropped.iter().rev() {
-            if remaining == 0 {
-                break;
-            }
-            let content = message.text_content();
-            let calls = serde_json::to_string(&message.tool_calls).unwrap_or_default();
-            let line = format!(
-                "[{}] {} {}",
-                message.role,
-                content.chars().take(2_000).collect::<String>(),
-                calls.chars().take(1_000).collect::<String>()
-            );
-            let excerpt = line.chars().take(remaining).collect::<String>();
-            remaining = remaining.saturating_sub(excerpt.chars().count());
-            excerpts.push(excerpt);
-        }
-        excerpts.reverse();
-        if let Some(previous) = dropped.first().filter(|message| {
-            message.role == "system" && message.text_content().contains("suncode_context_summary")
-        }) {
-            let text = previous.text_content();
-            excerpts.insert(
-                0,
-                format!(
-                    "[Previous summary] {}",
-                    text.chars().take(4_000).collect::<String>()
-                ),
-            );
-        }
+        self.check_active()?;
         let system = suncode_llm::Message::text("system", suncode_agents::prompt::COMPACTION);
-        let user = suncode_llm::Message::text("user", excerpts.join("\n\n"));
+        let user = suncode_llm::Message::text("user", std::mem::take(&mut result.summary_input));
         let messages = [system, user];
         let (delta_sender, _delta_receiver) = mpsc::unbounded_channel();
         let (transfer_sender, _transfer_receiver) = mpsc::unbounded_channel();
@@ -702,7 +723,7 @@ impl TurnLoop<'_> {
             }),
         )?;
         let completion = tokio::time::timeout(
-            Duration::from_secs(30),
+            self.context.remaining_time().min(Duration::from_secs(30)),
             provider
                 .provider
                 .complete(request, &self.token, delta_sender),
@@ -742,9 +763,10 @@ impl TurnLoop<'_> {
                         provider_request_id,
                     }),
                 )?;
-                return Ok(());
+                return self.check_active();
             }
         };
+        self.record_usage(completion.usage.as_ref())?;
         self.services.emit(
             &self.context.session_id,
             EventPayload::ProviderExchangeCompleted(ProviderExchangeCompletedPayload {
@@ -758,16 +780,15 @@ impl TurnLoop<'_> {
                 finish_reason: completion.finish_reason.clone(),
             }),
         )?;
-        if completion.finish_reason != "stop" && completion.finish_reason != "end_turn" {
+        self.check_active()?;
+        if !completion.tool_calls.is_empty()
+            || !finish_is_complete(&completion.finish_reason, !completion.tool_calls.is_empty())
+        {
             return Ok(());
         }
-        let Ok(summary) = serde_json::from_str::<context::ContextSummary>(&completion.text) else {
-            return Ok(());
-        };
-        if summary.objective.trim().is_empty() || summary.next_action.trim().is_empty() {
-            return Ok(());
+        if let Some(summary) = context::ContextSummary::generated(&completion.text) {
+            context::apply_generated_summary(result, summary);
         }
-        context::apply_generated_summary(result, summary);
         Ok(())
     }
 }

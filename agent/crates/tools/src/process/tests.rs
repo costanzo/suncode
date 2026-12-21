@@ -318,7 +318,7 @@ fn cancellation_terminates_a_running_process() {
             "-NoProfile".into(),
             "-NonInteractive".into(),
             "-Command".into(),
-            "Start-Sleep -Seconds 30".into(),
+            "Write-Output ready; Start-Sleep -Seconds 30".into(),
         ],
         cwd: None,
         env: Default::default(),
@@ -330,7 +330,7 @@ fn cancellation_terminates_a_running_process() {
     #[cfg(not(target_os = "windows"))]
     let params = ProcessArguments {
         program: "/bin/sh".into(),
-        args: vec!["-lc".into(), "sleep 30".into()],
+        args: vec!["-lc".into(), "echo ready; sleep 30".into()],
         cwd: None,
         env: Default::default(),
         timeout_ms: None,
@@ -338,17 +338,29 @@ fn cancellation_terminates_a_running_process() {
         idempotency_key: None,
         operation_id: None,
     };
-    let cancellation = AtomicBool::new(true);
+    let cancellation = std::sync::Arc::new(AtomicBool::new(false));
+    let trigger = cancellation.clone();
     let result = run(
+        Some(&root),
+        Some(&checkpoint),
+        &params,
+        Some(&cancellation),
+        Some(std::sync::Arc::new(move |_, _| {
+            trigger.store(true, std::sync::atomic::Ordering::Relaxed);
+        })),
+    )
+    .unwrap();
+    assert_eq!(result["status"], "cancelled");
+    assert_eq!(result["success"], false);
+    let error = run(
         Some(&root),
         Some(&checkpoint),
         &params,
         Some(&cancellation),
         None,
     )
-    .unwrap();
-    assert_eq!(result["status"], "cancelled");
-    assert_eq!(result["success"], false);
+    .unwrap_err();
+    assert_eq!(error.code, "cancelled");
     std::fs::remove_dir_all(root).unwrap();
 }
 

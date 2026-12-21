@@ -1,6 +1,6 @@
 use crate::http::{read_error_response, request_id, HttpClientFactory};
 use crate::normalize::cancelled;
-use crate::stream::tracked_json_body;
+use crate::stream::{finish_is_complete, tracked_json_body};
 use crate::{
     ApiKeyResolver, BusinessError, Completion, CompletionFuture, CompletionRequest, ContentPart,
     LlmProvider, Message, ToolCall, Usage,
@@ -314,6 +314,10 @@ fn parse_completion(
         .ok_or_else(|| provider_protocol("Anthropic response content is missing"))?;
     let mut text = Vec::new();
     let mut tool_calls = Vec::new();
+    let finish_reason = value
+        .get("stop_reason")
+        .and_then(Value::as_str)
+        .unwrap_or("incomplete");
     for block in content {
         match block.get("type").and_then(Value::as_str) {
             Some("text") => {
@@ -324,15 +328,21 @@ fn parse_completion(
                 text.push(value.to_string());
                 let _ = deltas.send(value.to_string());
             }
-            Some("tool_use") => tool_calls.push(ToolCall {
-                call_id: required_string(block, "id")?,
-                name: required_string(block, "name")?,
-                arguments: block.get("input").cloned().unwrap_or_else(|| json!({})),
-                toolset_name: block
-                    .get("toolset_name")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned),
-            }),
+            Some("tool_use") if finish_is_complete(finish_reason, true) => {
+                tool_calls.push(ToolCall {
+                    call_id: required_string(block, "id")?,
+                    name: required_string(block, "name")?,
+                    arguments: block
+                        .get("input")
+                        .filter(|input| input.is_object())
+                        .cloned()
+                        .ok_or_else(|| provider_protocol("Anthropic tool input is invalid"))?,
+                    toolset_name: block
+                        .get("toolset_name")
+                        .and_then(Value::as_str)
+                        .map(str::to_owned),
+                })
+            }
             Some(_) => {}
             None => return Err(provider_protocol("Anthropic content block type is missing")),
         }
@@ -348,11 +358,7 @@ fn parse_completion(
     Ok(Completion {
         text: text.join("\n"),
         tool_calls,
-        finish_reason: value
-            .get("stop_reason")
-            .and_then(Value::as_str)
-            .unwrap_or("end_turn")
-            .to_string(),
+        finish_reason: finish_reason.to_string(),
         usage: Some(Usage {
             input_tokens,
             output_tokens,
@@ -474,6 +480,37 @@ mod tests {
         assert!(uploaded > 0);
         assert!(downloaded > 0);
         server.abort();
+    }
+
+    #[test]
+    fn max_tokens_retains_text_and_usage_without_accepting_unfinished_tool_use() {
+        for reason in ["max_tokens", "pause_turn", "tool_use"] {
+            let (sender, mut receiver) = mpsc::unbounded_channel();
+            let result = parse_completion(
+                json!({
+                    "id":"msg_1",
+                    "content":[
+                        {"type":"text","text":"partial"},
+                        {"type":"tool_use","id":"a","name":"read","input":{}},
+                        {"type":"tool_use","id":"b","name":"write","input":"{"}
+                    ],
+                    "stop_reason":reason,
+                    "usage":{"input_tokens":5,"output_tokens":3}
+                }),
+                None,
+                &sender,
+            );
+            if reason == "tool_use" {
+                assert_eq!(result.unwrap_err().code, "provider_protocol");
+                continue;
+            }
+            let completion = result.unwrap();
+            assert_eq!(completion.finish_reason, reason);
+            assert_eq!(completion.text, "partial");
+            assert_eq!(receiver.try_recv().unwrap(), "partial");
+            assert_eq!(completion.usage.unwrap().total_tokens, 8);
+            assert!(completion.tool_calls.is_empty());
+        }
     }
 
     #[test]

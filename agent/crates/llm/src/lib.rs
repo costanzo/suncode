@@ -20,6 +20,7 @@ pub use anthropic::AnthropicProvider;
 pub use chat_completions::ChatCompletionsProvider;
 pub use openai_compatible::OpenAiCompatibleProvider;
 pub use registry::{ModelProviderRegistry, ModelRoute};
+pub use stream::finish_is_complete;
 pub use suncode_common::BusinessError;
 pub use types::{
     ApiKeyResolver, ClientToolsetDefinition, Completion, CompletionFuture, CompletionRequest,

@@ -13,25 +13,7 @@ impl TurnLoop<'_> {
         let next_tool_calls = self.context.tool_calls.saturating_add(batch_size);
         if next_tool_calls > self.context.tool_call_limit {
             self.context.tool_calls = next_tool_calls;
-            for (index, call) in calls.iter().enumerate() {
-                self.services.emit(
-                    &self.context.session_id,
-                    EventPayload::ToolRequested(ToolRequestedPayload {
-                        turn_id: self.context.turn_id.clone(),
-                        call_id: self.context.active_call_id.clone(),
-                        tool_call_id: call.call_id.clone(),
-                        name: call.name.clone(),
-                        arguments: call.arguments.clone(),
-                        ordinal: index,
-                    }),
-                )?;
-                self.services.tool_state(
-                    self.context,
-                    call,
-                    ToolState::Failed,
-                    Some("tool_budget_exceeded"),
-                )?;
-            }
+            self.skip_calls(&calls, 0, "tool_budget_exceeded")?;
             self.services.turn_state(
                 self.context,
                 TurnState::Failed,
@@ -48,20 +30,131 @@ impl TurnLoop<'_> {
             })));
         }
         self.context.tool_calls = next_tool_calls;
+        // Runtime availability may have changed while the provider was responding.
+        if let Err(error) = self.refresh_offered_tools().await {
+            self.skip_calls(&calls, 0, &error.code)?;
+            return Err(error);
+        }
+        self.resolve_admitted_calls(calls, 0).await
+    }
+
+    fn request_call(&self, call: &ToolCall, ordinal: usize) -> Result<(), BusinessError> {
+        self.services.emit(
+            &self.context.session_id,
+            EventPayload::ToolRequested(ToolRequestedPayload {
+                turn_id: self.context.turn_id.clone(),
+                call_id: self.context.active_call_id.clone(),
+                tool_call_id: call.call_id.clone(),
+                name: call.name.clone(),
+                arguments: call.arguments.clone(),
+                ordinal,
+            }),
+        )
+    }
+
+    pub(super) fn skip_calls(
+        &self,
+        calls: &[ToolCall],
+        offset: usize,
+        reason: &str,
+    ) -> Result<(), BusinessError> {
+        for (index, call) in calls.iter().enumerate() {
+            self.request_call(call, offset + index)?;
+            self.services
+                .tool_state(self.context, call, ToolState::Failed, Some(reason))?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn require_offered(&self, call: &ToolCall) -> Result<(), BusinessError> {
+        let name = tool_name(call);
+        if !self.context.allows_tool(&name) {
+            return Err(BusinessError::new(
+                "agent_tool_denied",
+                format!("Tool `{name}` is outside the agent or host tool scope"),
+            ));
+        }
+        if !self
+            .context
+            .offered_tools
+            .as_ref()
+            .is_some_and(|tools| tools.iter().any(|tool| tool == name.as_ref()))
+        {
+            return Err(BusinessError::new("tool_unavailable", format!("Tool `{name}` is unavailable in this turn. Use an advertised tool or explain the limitation.")));
+        }
+        Ok(())
+    }
+
+    pub(super) async fn resolve_admitted_calls(
+        &mut self,
+        calls: Vec<ToolCall>,
+        offset: usize,
+    ) -> Result<(), BusinessError> {
+        let result = self.resolve_sequence(&calls, offset).await;
+        if let Err(stop) = self.check_active() {
+            if !result
+                .as_ref()
+                .is_err_and(|error| states::suspends_turn(&error.code))
+            {
+                self.stop_unfinished_calls(&calls, offset, &stop.code)?;
+                return Err(stop);
+            }
+        }
+        result
+    }
+
+    /// A stop can arrive during validation, between siblings or with reads
+    /// waiting for concurrent dispatch. Keep all outcomes already recorded.
+    pub(super) fn stop_unfinished_calls(
+        &self,
+        calls: &[ToolCall],
+        offset: usize,
+        reason: &str,
+    ) -> Result<(), BusinessError> {
+        for (index, call) in calls.iter().enumerate() {
+            let recorded = db_blocking(|| {
+                self.services
+                    .store
+                    .turn_tool_use(&self.context.turn_id, &call.call_id)
+            })?;
+            match recorded {
+                Some(row) if row.completed_at.is_some() || row.result.is_some() => continue,
+                None => self.request_call(call, offset + index)?,
+                Some(_) => {}
+            }
+            self.services
+                .tool_state(self.context, call, ToolState::Failed, Some(reason))?;
+        }
+        Ok(())
+    }
+
+    async fn resolve_sequence(
+        &mut self,
+        calls: &[ToolCall],
+        offset: usize,
+    ) -> Result<(), BusinessError> {
         let mut allowed_calls = Vec::new();
         for (index, call) in calls.iter().enumerate() {
-            self.services.emit(
-                &self.context.session_id,
-                EventPayload::ToolRequested(ToolRequestedPayload {
-                    turn_id: self.context.turn_id.clone(),
-                    call_id: self.context.active_call_id.clone(),
-                    tool_call_id: call.call_id.clone(),
-                    name: call.name.clone(),
-                    arguments: call.arguments.clone(),
-                    ordinal: index,
-                }),
-            )?;
-            if self.replay_recorded_write(call)? {
+            self.check_active()?;
+            let name = tool_name(call);
+            let provider = self.services.tool_providers.find(&name);
+            let batch = provider.and_then(|provider| provider.approval_batch(&name));
+            let concurrent_read = batch.is_none()
+                && provider.is_some_and(|provider| {
+                    provider.risk(&name) == Some(Risk::ReadOnly) && provider.concurrent(&name)
+                });
+            // Flush independent reads before authorizing the next effect. A live
+            // session grant may be revoked while any earlier operation is running.
+            if !concurrent_read {
+                self.execute_allowed_calls(std::mem::take(&mut allowed_calls))
+                    .await?;
+                self.check_active()?;
+            }
+            self.request_call(call, offset + index)?;
+            if let Err(error) = self.require_offered(call) {
+                if !self.record_recoverable_call_error(call, &error)? {
+                    return Err(error);
+                }
                 continue;
             }
             let signature = tool_signature(call);
@@ -88,45 +181,8 @@ impl TurnLoop<'_> {
                 .tool_state(self.context, call, ToolState::Requested, None)?;
             self.services
                 .tool_state(self.context, call, ToolState::Validating, None)?;
-            let provider = self.services.tool_providers.find(&tool_name(call));
-            let batch = provider.and_then(|provider| provider.approval_batch(&tool_name(call)));
             if batch.is_some() && self.context.approval_batch_failed {
                 self.record_batch_skipped(call)?;
-                continue;
-            }
-            if !self.context.allowed_tools.is_empty()
-                && !self
-                    .context
-                    .allowed_tools
-                    .iter()
-                    .any(|allowed| allowed == &call.name)
-            {
-                let error = BusinessError::new(
-                    "agent_tool_denied",
-                    format!("Tool `{}` is not allowed for this agent", call.name),
-                );
-                if !self.record_recoverable_call_error(call, &error)? {
-                    return Err(error);
-                }
-                continue;
-            }
-            if !self.context.host_tool_allowlist.is_empty()
-                && !self
-                    .context
-                    .host_tool_allowlist
-                    .iter()
-                    .any(|allowed| allowed == &call.name)
-            {
-                let error = BusinessError::new(
-                    "agent_tool_denied",
-                    format!(
-                        "Tool `{}` is not allowed by the host tool ceiling",
-                        call.name
-                    ),
-                );
-                if !self.record_recoverable_call_error(call, &error)? {
-                    return Err(error);
-                }
                 continue;
             }
             if !call.arguments.is_object() {
@@ -138,8 +194,6 @@ impl TurnLoop<'_> {
                 continue;
             }
             if call.name == "delegate_agent" {
-                self.execute_allowed_calls(std::mem::take(&mut allowed_calls))
-                    .await?;
                 self.execute_delegate_agent(call).await?;
                 continue;
             }
@@ -154,9 +208,13 @@ impl TurnLoop<'_> {
             let mut approval_pin = None;
             let (mut approval_operation, mut approval_arguments) = if let Some(provider) = provider
             {
-                match provider
-                    .approval_target(&self.context.project_id, &tool_name(call), &call.arguments)
-                    .await
+                match self
+                    .wait_active(provider.approval_target(
+                        &self.context.project_id,
+                        &name,
+                        &call.arguments,
+                    ))
+                    .await?
                 {
                     Ok(target) => {
                         approval_pin = target.pin;
@@ -183,9 +241,8 @@ impl TurnLoop<'_> {
                 }
                 continue;
             }
+            self.check_active()?;
             if call.name == "question" {
-                self.execute_allowed_calls(std::mem::take(&mut allowed_calls))
-                    .await?;
                 self.services.tool_state(
                     self.context,
                     call,
@@ -195,6 +252,7 @@ impl TurnLoop<'_> {
                 let request_id = suncode_common::id::new(suncode_common::id::IdKind::Question);
                 self.context.pending_call = Some(call.clone());
                 self.context.remaining_calls = calls[index + 1..].to_vec();
+                self.context.next_tool_ordinal = offset + index + 1;
                 let snapshot = continuation_snapshot(self.context).map_err(|_| {
                     BusinessError::new("agent_unavailable", "turn continuation could not be stored")
                 })?;
@@ -215,8 +273,6 @@ impl TurnLoop<'_> {
                 return Err(BusinessError::new("question_required", "The user must answer the question tool").details(json!({"turn_id":self.context.turn_id,"tool_call_id":call.call_id,"request_id":request_id})));
             }
             if call.name == "todowrite" {
-                self.execute_allowed_calls(std::mem::take(&mut allowed_calls))
-                    .await?;
                 self.execute_todowrite(call)?;
                 continue;
             }
@@ -238,19 +294,19 @@ impl TurnLoop<'_> {
                 evaluate(
                     risk,
                     self.services.non_interactive,
-                    self.context.full_control_override.unwrap_or(
-                        self.services
+                    match self.context.host_full_control_override {
+                        Some(value) => value,
+                        None => self
+                            .services
                             .store
                             .session_settings(&self.context.session_id)?
                             .full_control
                             .unwrap_or(false),
-                    ),
+                    },
                 )
             };
             match decision {
                 Decision::Deny => {
-                    self.execute_allowed_calls(std::mem::take(&mut allowed_calls))
-                        .await?;
                     self.services.tool_state(
                         self.context,
                         call,
@@ -263,8 +319,6 @@ impl TurnLoop<'_> {
                     ));
                 }
                 Decision::ApprovalRequired => {
-                    self.execute_allowed_calls(std::mem::take(&mut allowed_calls))
-                        .await?;
                     self.services.tool_state(
                         self.context,
                         call,
@@ -276,13 +330,15 @@ impl TurnLoop<'_> {
                         let members = calls[index..]
                             .iter()
                             .take_while(|candidate| {
-                                self.services
-                                    .tool_providers
-                                    .find(&tool_name(candidate))
-                                    .and_then(|provider| {
-                                        provider.approval_batch(&tool_name(candidate))
-                                    })
-                                    == Some(key)
+                                self.require_offered(candidate).is_ok()
+                                    && self
+                                        .services
+                                        .tool_providers
+                                        .find(&tool_name(candidate))
+                                        .and_then(|provider| {
+                                            provider.approval_batch(&tool_name(candidate))
+                                        })
+                                        == Some(key)
                             })
                             .cloned()
                             .collect::<Vec<_>>();
@@ -293,14 +349,17 @@ impl TurnLoop<'_> {
                         approval_operation = format!("{key}.batch");
                         let mut actions = Vec::with_capacity(members.len());
                         for candidate in &members {
-                            let target = provider
-                                .expect("batched calls have a provider")
-                                .approval_target(
-                                    &self.context.project_id,
-                                    &tool_name(candidate),
-                                    &candidate.arguments,
+                            let target = self
+                                .wait_active(
+                                    provider
+                                        .expect("batched calls have a provider")
+                                        .approval_target(
+                                            &self.context.project_id,
+                                            &tool_name(candidate),
+                                            &candidate.arguments,
+                                        ),
                                 )
-                                .await?;
+                                .await??;
                             let mut action = json!({"toolCallId": candidate.call_id});
                             if let Some(arguments) = target.arguments.as_object() {
                                 for (field, value) in arguments {
@@ -313,9 +372,11 @@ impl TurnLoop<'_> {
                         }
                         approval_arguments = json!({"toolsetName": key, "actions": actions});
                     }
+                    self.check_active()?;
                     self.context.pending_call = Some(call.clone());
                     self.context.pending_approval_pin = approval_pin;
                     self.context.remaining_calls = calls[index + 1..].to_vec();
+                    self.context.next_tool_ordinal = offset + index + 1;
                     let snapshot = continuation_snapshot(self.context).map_err(|_| {
                         BusinessError::new(
                             "agent_unavailable",
@@ -351,11 +412,11 @@ impl TurnLoop<'_> {
                         self.context
                             .approved_batch_call_ids
                             .retain(|call_id| call_id != &call.call_id);
-                        self.execute_allowed_calls(std::mem::take(&mut allowed_calls))
-                            .await?;
-                        self.execute_call(call, None).await?;
-                    } else {
+                    }
+                    if concurrent_read {
                         allowed_calls.push(call.clone());
+                    } else {
+                        self.execute_call(call, approval_pin).await?;
                     }
                 }
             }
@@ -398,9 +459,7 @@ impl TurnLoop<'_> {
             .tool_state(self.context, call, ToolState::Authorized, None)?;
         self.services
             .tool_state(self.context, call, ToolState::Executing, None)?;
-        if self.token.is_cancelled() {
-            return Err(BusinessError::new("cancelled", "Turn was cancelled"));
-        }
+        self.check_active()?;
         let title = task.chars().take(80).collect::<String>();
         let child = db_blocking(|| {
             self.services.store.create_child_session(
@@ -424,8 +483,12 @@ impl TurnLoop<'_> {
                 definition.version,
                 &json!({"text":task}),
                 &json!(match definition.tools {
-                    suncode_agents::ToolScope::Only(tools) => tools,
-                    suncode_agents::ToolScope::Catalog => &[][..],
+                    suncode_agents::ToolScope::Only(tools) => tools
+                        .iter()
+                        .copied()
+                        .filter(|name| self.context.allows_tool(name))
+                        .collect::<Vec<_>>(),
+                    suncode_agents::ToolScope::Catalog => Vec::new(),
                 }),
                 &self.context.model,
             )
@@ -435,14 +498,7 @@ impl TurnLoop<'_> {
             .update_subagent_invocation(&child.session_id, "running", None, None)?;
         let outcome = self
             .children
-            .submit_child(
-                &child.session_id,
-                task,
-                &self.context.model,
-                self.context.reasoning_effort.as_deref(),
-                self.token.clone(),
-                self.context.shell.clone(),
-            )
+            .submit_child(&child.session_id, task, self.context, self.token.clone())
             .await;
         let result = match outcome {
             Ok(TurnResponse::Completed {
@@ -557,25 +613,10 @@ impl TurnLoop<'_> {
         if calls.is_empty() {
             return Ok(());
         }
-        // Independent read-only provider calls run concurrently when every
-        // provider allows it; anything else runs in order.
-        let parallel_read_only = calls.len() > 1
-            && calls.iter().all(|call| {
-                self.services
-                    .tool_providers
-                    .find(&call.name)
-                    .is_some_and(|provider| {
-                        provider.risk(&call.name) == Some(Risk::ReadOnly)
-                            && provider.concurrent(&call.name)
-                    })
-            });
-        if !parallel_read_only {
-            for call in calls {
-                self.execute_call(&call, None).await?;
-            }
-            return Ok(());
+        self.check_active()?;
+        if calls.len() == 1 {
+            return self.execute_call(&calls[0], None).await;
         }
-
         for call in &calls {
             self.services
                 .tool_state(self.context, call, ToolState::Authorized, None)?;
@@ -587,25 +628,26 @@ impl TurnLoop<'_> {
             let provider = self
                 .services
                 .tool_providers
-                .find(&call.name)
+                .find(&tool_name(call))
                 .expect("parallel calls were checked for a provider");
             self.services
                 .execute_provider(provider, shared, call, self.token.clone(), None)
         }))
         .await;
+        let mut failure = None;
         for (call, result) in calls.iter().zip(results) {
             let result = match result {
                 Ok(result) => result,
                 Err(error) => {
                     if !self.record_recoverable_call_error(call, &error)? {
-                        return Err(error);
+                        failure.get_or_insert(error);
                     }
                     continue;
                 }
             };
             self.record_tool_result(call, result)?;
         }
-        Ok(())
+        failure.map_or(Ok(()), Err)
     }
 
     pub(super) fn execute_todowrite(&mut self, call: &ToolCall) -> Result<(), BusinessError> {
@@ -668,9 +710,7 @@ impl TurnLoop<'_> {
         call: &ToolCall,
         approval_pin: Option<Value>,
     ) -> Result<(), BusinessError> {
-        if self.replay_recorded_write(call)? {
-            return Ok(());
-        }
+        self.check_active()?;
         self.services
             .tool_state(self.context, call, ToolState::Authorized, None)?;
         self.services
@@ -716,46 +756,6 @@ impl TurnLoop<'_> {
         self.services
             .tool_state(self.context, call, ToolState::Failed, Some(&error.code))?;
         Err(error)
-    }
-
-    /// A built-in file write or delete is never applied twice: resuming a turn
-    /// after a restart replays the recorded result of one that already
-    /// succeeded and reports one interrupted mid-executioin as an unknown
-    /// completion.
-    fn replay_recorded_write(&mut self, call: &ToolCall) -> Result<bool, BusinessError> {
-        if !matches!(call.name.as_str(), "write" | "delete" | "edit") {
-            return Ok(false);
-        }
-        let Some(recorded) = db_blocking(|| {
-            self.services
-                .store
-                .turn_tool_use(&self.context.turn_id, &call.call_id)
-        })?
-        else {
-            return Ok(false);
-        };
-        let interrupted = recorded.state == "executing"
-            || recorded.error_code.as_deref() == Some("unknown_completion");
-        match (recorded.state.as_str(), recorded.result) {
-            ("succeeded", Some(result)) => {
-                self.record_call_success(call, result)?;
-                Ok(true)
-            }
-            ("succeeded", None) => self.record_unkown_completion(call),
-            _ if interrupted => self.record_unkown_completion(call),
-            _ => Ok(false),
-        }
-    }
-
-    fn record_unkown_completion(&mut self, call: &ToolCall) -> Result<bool, BusinessError> {
-        let error = BusinessError::new(
-            "unknown_completion",
-            "The change was interrupted; read the file to check whether it was applied",
-        );
-        if !self.record_recoverable_call_error(call, &error)? {
-            return Err(error);
-        }
-        Ok(true)
     }
 
     pub(super) fn execute_skill_call(&self, call: &ToolCall) -> Result<Value, BusinessError> {
@@ -1136,6 +1136,7 @@ pub(super) fn is_recoverable_tool_error(code: &str) -> bool {
             | "database_error"
             | "question_required"
             | "scope_denied"
+            | "turn_timeout"
             | "tool_budget_exceeded"
             | "tool_stall_detected"
             | "unsafe_command_blocked"
