@@ -4,6 +4,12 @@ import { Button } from "../../../components/universal/button/index.js";
 import { PageHeader, Section } from "../../../shared/PagePrimitives.jsx";
 import { NativeWindowFrame } from "../../../platforms/desktop/components/titlebar/index.js";
 import { WorkspaceGuideState } from "../workspace/WorkspaceGuide.jsx";
+import {
+  getDesktopSettingsContext,
+  setPreviewCredential,
+  usePreviewCredentials,
+  usePreviewProject,
+} from "../desktopPreview.js";
 import { WindowSizeNote } from "../WindowSizeNote.jsx";
 import { SettingsNav } from "./components/index.js";
 import { providerCatalog } from "./data/catalog.js";
@@ -41,9 +47,18 @@ export function SettingsPage({
   languageServerHasProject = true,
   credentialReview = false,
 }) {
-  const [page, setPage] = useState(initialPage);
+  const currentProject = usePreviewProject();
+  const {
+    returnPath,
+    providerId: requestedProvider,
+    projectId,
+    projectName,
+  } = getDesktopSettingsContext(currentProject);
+  const [page, setPage] = useState(
+    providerCatalog[requestedProvider] ? `provider:${requestedProvider}` : initialPage,
+  );
   const [agentsExpanded, setAgentsExpanded] = useState(false);
-  const [providersExpanded, setProvidersExpanded] = useState(initialPage.startsWith("provider"));
+  const [providersExpanded, setProvidersExpanded] = useState(page.startsWith("provider"));
   const [platform, setPlatform] = useState(initialPage === "terminal" ? "windows" : "macos");
   const [shellArchitecture, setShellArchitecture] = useState("x64");
   const [shellScenario, setShellScenario] = useState("default");
@@ -54,16 +69,7 @@ export function SettingsPage({
   const [browserWindowSize, setBrowserWindowSize] = useState("default");
   const [issue, setIssue] = useState("none");
   const [reviewVersion, setReviewVersion] = useState(0);
-  const [credentials, setCredentials] = useState(() =>
-    Object.fromEntries(
-      Object.entries(providerCatalog).map(([id, provider]) => [
-        id,
-        {
-          mask: provider.keyPreview,
-        },
-      ]),
-    ),
-  );
+  const credentials = usePreviewCredentials();
   const [providerEndpoints, setProviderEndpoints] = useState(() =>
     Object.fromEntries(
       Object.entries(providerCatalog).map(([id, provider]) => [id, provider.endpoint]),
@@ -74,9 +80,14 @@ export function SettingsPage({
   const [languageServers, setLanguageServers] = useState(initialLanguageServers);
   const [guideOpen, setGuideOpen] = useState(false);
   const navigateBack = () => {
-    window.location.hash = "/projects/desktop/project-hub";
+    window.location.hash = returnPath;
   };
-  const save = (message = "Saved to the local agent.") => setStatus(message);
+  const save = (message) => setStatus(typeof message === "string" ? message : "Settings saved.");
+  const showProvider = (providerId) => {
+    setPage(`provider:${providerId}`);
+    setProvidersExpanded(true);
+    setStatus("");
+  };
   const renderPanel = () => {
     if (page === "terminal" || page === "updates" || page === "browser") return null;
     if (page === "appearance") return <AppearancePanel onSave={save} />;
@@ -93,7 +104,7 @@ export function SettingsPage({
           setServers={setLanguageServers}
           onSave={save}
           initialSelectedId={initialLanguageServerId}
-          hasProject={languageServerHasProject}
+          hasProject={languageServerHasProject && Boolean(projectId)}
         />
       );
     if (page === "agents")
@@ -112,10 +123,7 @@ export function SettingsPage({
         <ProvidersPanel
           endpoints={providerEndpoints}
           credentials={credentials}
-          onSelect={(providerId) => {
-            setPage(`provider:${providerId}`);
-            setStatus("");
-          }}
+          onSelect={showProvider}
         />
       );
     if (page.startsWith("provider:")) {
@@ -125,9 +133,8 @@ export function SettingsPage({
           key={`${page}-${reviewVersion}`}
           providerId={providerId}
           credential={credentials[providerId]}
-          onCredentialChange={(credential) =>
-            setCredentials((current) => ({ ...current, [providerId]: credential }))
-          }
+          onCredentialChange={(credential) => setPreviewCredential(providerId, credential)}
+          focusCredential={!credentialReview && !credentials[providerId].mask}
           platform={platform}
           issue={issue}
           onRetry={() => setIssue("none")}
@@ -139,13 +146,26 @@ export function SettingsPage({
         />
       );
     }
-    return <DefaultsPanel onSave={save} />;
+    return (
+      <DefaultsPanel
+        key={projectId}
+        projectId={projectId}
+        projectName={projectName}
+        credentials={credentials}
+        onConfigure={showProvider}
+        onSave={save}
+      />
+    );
   };
   return (
     <>
       <PageHeader
         title="Settings"
-        description="The Avalonia desktop settings window for local defaults, appearance, terminal shells, network, tools, and providers."
+        description={
+          page.startsWith("provider:") && !credentialReview
+            ? "Use a sample API key. This preview keeps only its mask in memory until you reload."
+            : "The Avalonia desktop settings window for local defaults, appearance, terminal shells, network, tools, and providers."
+        }
         path="projects/desktop/settings/"
       />
       {page === "terminal" && (

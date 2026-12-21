@@ -1174,3 +1174,7 @@ body {
     transition: none;
   }
 }
+
+.desktop-settings-origin:not([hidden]) {
+  display: contents;
+}

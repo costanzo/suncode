@@ -1,24 +1,60 @@
 import { BrandMark } from "../../shared/BrandMark.jsx";
 import { useState } from "react";
+import { createPortal } from "react-dom";
+import { Modal } from "../../components/universal/modal/index.js";
 import { Button } from "../../components/universal/button/index.js";
 import { ProjectCard } from "../../components/universal/card/index.js";
 import { EmptyState } from "../../components/universal/feedback/index.js";
 import { PageHeader, Section } from "../../shared/PagePrimitives.jsx";
 import { NativeWindowFrame } from "../../platforms/desktop/components/titlebar/index.js";
 import { WorkspaceGuideState } from "./workspace/WorkspaceGuide.jsx";
+import {
+  getRecentPreviewProjects,
+  openDesktopSettings,
+  openPreviewProject,
+} from "./desktopPreview.js";
 import { WindowSizeNote } from "./WindowSizeNote.jsx";
 
-const recentProjects = [
-  { name: "suncode", path: "~/Projects/suncode" },
-  { name: "Avalonia desktop", path: "~/Projects/suncode/apps/desktop-avalonia" },
+const sampleFolders = [
+  { id: "docs-site", name: "docs-site", path: "~/Projects/docs-site" },
+  { id: "sample-api", name: "sample-api", path: "~/Projects/sample-api" },
 ];
+
+export function ProjectFolderPicker({ open, onClose }) {
+  if (!open) return null;
+  return createPortal(
+    <Modal
+      open
+      title="Open a local project"
+      description="Choose a sample folder. This preview does not access your files."
+      hideClose
+      onClose={onClose}
+      className="project-hub-picker"
+      actions={<Button onClick={onClose}>Cancel</Button>}
+    >
+      <div className="project-hub-list">
+        {sampleFolders.map((folder) => (
+          <ProjectCard
+            key={folder.id}
+            {...folder}
+            onClick={() => {
+              onClose();
+              openPreviewProject({ ...folder, isNew: true });
+            }}
+          />
+        ))}
+      </div>
+    </Modal>,
+    document.body,
+  );
+}
 
 const projectHubGuides = {
   recent: {
     tabs: {
       actions: [
         "Select a recent project card to reopen its local project window.",
-        "Use Open project to choose a different local folder.",
+        "Use Open project to choose a sample folder and create a session.",
         "Open Settings when defaults, providers, or logging need attention.",
       ],
       style: [
@@ -37,7 +73,7 @@ const projectHubGuides = {
   empty: {
     tabs: {
       actions: [
-        "Use Open project to select the first local folder.",
+        "Select Open project and choose a sample folder. Create a session in the project window.",
         "After opening a folder, return to ProjectHub to see it in Recents.",
         "Use Settings before opening a project when provider setup is required.",
       ],
@@ -56,7 +92,7 @@ const projectHubGuides = {
   },
 };
 
-function ProjectHubWindow({ projects = [] }) {
+function ProjectHubWindow({ projects = [], onOpen }) {
   const hasProjects = projects.length > 0;
 
   return (
@@ -72,15 +108,10 @@ function ProjectHubWindow({ projects = [] }) {
           <strong>SunCode</strong>
         </div>
         <div className="project-hub-actions">
-          <Button
-            variant="quiet"
-            onClick={() => {
-              window.location.hash = "/projects/desktop/settings";
-            }}
-          >
+          <Button variant="quiet" onClick={() => openDesktopSettings()}>
             Settings
           </Button>
-          <Button variant="primary" icon="plus">
+          <Button variant="primary" icon="plus" onClick={onOpen}>
             Open project
           </Button>
         </div>
@@ -92,7 +123,11 @@ function ProjectHubWindow({ projects = [] }) {
         {hasProjects ? (
           <div className="project-hub-list">
             {projects.map((project) => (
-              <ProjectCard key={project.path} {...project} />
+              <ProjectCard
+                key={project.path}
+                {...project}
+                onClick={() => openPreviewProject(project)}
+              />
             ))}
           </div>
         ) : (
@@ -108,13 +143,14 @@ function ProjectHubWindow({ projects = [] }) {
 
 export function ProjectHubPage() {
   const [openGuide, setOpenGuide] = useState(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const states = [
     {
       id: "recent",
       title: "With recent projects",
       description: "The hub lists local projects that can be reopened.",
       side: "right",
-      projects: recentProjects,
+      projects: getRecentPreviewProjects(),
     },
     {
       id: "empty",
@@ -148,10 +184,11 @@ export function ProjectHubPage() {
             onToggle={() => setOpenGuide(openGuide === state.id ? null : state.id)}
             onClose={() => setOpenGuide(null)}
           >
-            <ProjectHubWindow projects={state.projects} />
+            <ProjectHubWindow projects={state.projects} onOpen={() => setPickerOpen(true)} />
           </WorkspaceGuideState>
         </Section>
       ))}
+      <ProjectFolderPicker open={pickerOpen} onClose={() => setPickerOpen(false)} />
     </>
   );
 }

@@ -15,9 +15,7 @@ const statusMessages = {
 
 function filteredFiles(scope, filter) {
   const query = filter.toLowerCase();
-  return repositoryChanges.filter(
-    (file) => (scope === "all" || file[scope]) && file.path.toLowerCase().includes(query),
-  );
+  return comparisonsByRange[scope].filter((file) => file.path.toLowerCase().includes(query));
 }
 
 export function SourceControlPanel({
@@ -40,10 +38,7 @@ export function SourceControlPanel({
 
   const unavailable = Boolean(statusMessages[status]);
   const files = clean || unavailable ? [] : filteredFiles(scope, filter);
-  // The list shows repository status. The selected patch and its stats use the chosen range.
-  const selected = files.length
-    ? comparisonsByRange[scope].find((file) => file.path === selectedPath)
-    : null;
+  const selected = files.find((file) => file.path === selectedPath);
   const limited = status === "limited" && selected?.path === repositoryChanges[0].path;
   const lines = limited ? [] : unifiedDiff(selected);
   let message = statusMessages[status];
@@ -97,6 +92,19 @@ export function SourceControlPanel({
             </button>
           ))}
         </div>
+        <select
+          className="workspace-git-range"
+          aria-label="Git range"
+          value={scope}
+          disabled={unavailable}
+          onChange={(event) => updateSelection(event.target.value, filter)}
+        >
+          {gitScopes.map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
         <input
           value={filter}
           onChange={(event) => updateSelection(scope, event.target.value)}
@@ -104,27 +112,29 @@ export function SourceControlPanel({
           aria-label="Filter changed files"
           disabled={unavailable}
         />
-        <IconButton icon="refresh" label="Refresh Git status" onClick={refresh} />
-        <IconButton
-          icon="expand"
-          label="Open Diff Reviewer"
-          disabled={unavailable}
-          onClick={() =>
-            onOpenReviewer({
-              standalone,
-              source: "git",
-              path: selected?.path,
-              scope,
-              preview,
-            })
-          }
-        />
-        <IconButton
-          icon="copy"
-          label="Copy patch"
-          disabled={!lines.length}
-          onClick={() => navigator.clipboard?.writeText(gitPatch(selected, lines))}
-        />
+        <div className="workspace-git-actions" role="group" aria-label="Repository actions">
+          <IconButton icon="refresh" label="Refresh Git status" onClick={refresh} />
+          <IconButton
+            icon="expand"
+            label="Open Diff Reviewer"
+            disabled={unavailable}
+            onClick={() =>
+              onOpenReviewer({
+                standalone,
+                source: "git",
+                path: selected?.path,
+                scope,
+                preview,
+              })
+            }
+          />
+          <IconButton
+            icon="copy"
+            label="Copy patch"
+            disabled={!lines.length}
+            onClick={() => navigator.clipboard?.writeText(gitPatch(selected, lines))}
+          />
+        </div>
         <IconButton
           icon="close"
           label="Close source control"

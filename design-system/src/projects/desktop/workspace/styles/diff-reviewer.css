@@ -137,6 +137,8 @@
 }
 .diff-reviewer-path {
   min-width: 0;
+  direction: rtl;
+  text-align: left;
   overflow: hidden;
   color: var(--text-secondary);
   font-family: var(--font-mono);

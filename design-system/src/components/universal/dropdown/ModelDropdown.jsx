@@ -4,6 +4,7 @@ import { Icon } from "../../../shared/Icon.jsx";
 export function ModelDropdown({
   groups,
   initialValue,
+  triggerRef,
   value,
   onChange,
   ariaLabel = "Model",
@@ -39,6 +40,7 @@ export function ModelDropdown({
   return (
     <div ref={rootRef} className={`dropdown-anchor model-dropdown ${className}`}>
       <button
+        ref={triggerRef}
         id={triggerId}
         type="button"
         className="dropdown-trigger dropdown-trigger-wide"
@@ -46,7 +48,8 @@ export function ModelDropdown({
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={`${triggerId}-menu`}
-        onClick={() => {
+        onClick={(event) => {
+          event.currentTarget.focus();
           if (!open && value !== undefined) setActiveProvider(initialGroup.id);
           setOpen(!open);
         }}
@@ -68,12 +71,19 @@ export function ModelDropdown({
                   key={group.id}
                   type="button"
                   role="menuitem"
+                  aria-label={group.label}
+                  aria-description={group.configured === false ? "API key required" : undefined}
                   aria-haspopup="menu"
                   aria-expanded={activeProvider === group.id}
                   className={`dropdown-provider ${activeProvider === group.id ? "is-active" : ""}`}
                   onClick={() => setActiveProvider(group.id)}
                 >
-                  <span>{group.label}</span>
+                  <span>
+                    {group.label}
+                    {group.configured === false && (
+                      <small className="dropdown-key-required">Key required</small>
+                    )}
+                  </span>
                   <Icon name="chevron-right" size={12} />
                 </button>
               ))}

@@ -1,4 +1,4 @@
-import { useImperativeHandle, useState } from "react";
+import { useImperativeHandle, useMemo, useState } from "react";
 
 import { ConfirmationDialog, Modal } from "../../../../../components/universal/modal/index.js";
 import { Icon } from "../../../../../shared/Icon.jsx";
@@ -15,9 +15,36 @@ export function useSessionList(
   initialSessions = sessions,
   initialArchivedSessions = archivedSessions,
 ) {
-  const [items, setItems] = useState(initialSessions);
+  // Keep recency intact so unpinning returns the row to its original position.
+  const [unsortedItems, setItems] = useState(initialSessions);
+  const items = useMemo(
+    () => [
+      ...unsortedItems.filter((item) => item.pinned),
+      ...unsortedItems.filter((item) => !item.pinned),
+    ],
+    [unsortedItems],
+  );
   const [archivedItems, setArchivedItems] = useState(initialArchivedSessions);
   return { items, setItems, archivedItems, setArchivedItems };
+}
+
+const statusIcons = { approval: "lock", question: "message", failed: "warning", stopped: "stop" };
+
+function SessionStatus({ session }) {
+  const status = session.stopped ? "stopped" : (session.status ?? "idle");
+  const label = status === "stopped" ? "Turn stopped" : sessionStatusLabels[status];
+  const icon = statusIcons[status];
+  return (
+    <span
+      className={`workspace-session-status is-${status}`}
+      role="img"
+      aria-label={label}
+      title={label}
+      aria-hidden={status === "idle"}
+    >
+      {icon && <Icon name={icon} size={14} />}
+    </span>
+  );
 }
 
 export function SessionPanel({
@@ -34,19 +61,24 @@ export function SessionPanel({
   onArchiveRequest,
   onSelectSession,
 }) {
-  const [selected, setSelected] = useState(0);
   const localList = useSessionList(initialSessions, initialArchivedSessions);
   const { items, setItems, archivedItems, setArchivedItems } = sessionList ?? localList;
+  const [selected, setSelected] = useState(items[0]?.id);
+  const currentId = selectedSessionId ?? selected ?? items[0]?.id;
   const [menu, setMenu] = useState(null);
-  const [archivedMenu, setArchivedMenu] = useState(null);
   const [archiveDrawerOpen, setArchiveDrawerOpen] = useState(false);
   const [confirmation, setConfirmation] = useState(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [newTitle, setNewTitle] = useState("");
-  const [renameOpen, setRenameOpen] = useState(false);
-  const [renameIndex, setRenameIndex] = useState(null);
+  const [renameId, setRenameId] = useState(null);
   const [renameTitle, setRenameTitle] = useState("");
+  const selectSession = (session) => {
+    setMenu(null);
+    setSelected(session.id);
+    onSelectSession?.(session);
+  };
   const createSession = () => {
+    setMenu(null);
     setNewTitle("");
     setCreateOpen(true);
   };
@@ -63,66 +95,56 @@ export function SessionPanel({
       model: selectedModel,
     };
     setItems((current) => [session, ...current]);
-    onSelectSession?.(session);
-    setSelected(0);
+    selectSession(session);
+    setArchiveDrawerOpen(false);
     setCreateOpen(false);
   };
-  const openRename = (index) => {
-    setRenameIndex(index);
-    setRenameTitle(items[index]?.title ?? "");
+  const openRename = (session) => {
+    setRenameId(session.id);
+    setRenameTitle(session.title);
     setMenu(null);
-    setRenameOpen(true);
   };
   const confirmRename = () => {
     const title = renameTitle.trim();
-    if (!title || renameIndex === null) return;
+    if (!title || renameId === null) return;
     setItems((current) =>
-      current.map((item, itemIndex) => (itemIndex === renameIndex ? { ...item, title } : item)),
+      current.map((item) => (item.id === renameId ? { ...item, title } : item)),
     );
-    setRenameOpen(false);
-    setRenameIndex(null);
+    setRenameId(null);
   };
-  const togglePin = (index) => {
+  const togglePin = (id) => {
     setItems((current) =>
-      current.map((item, itemIndex) =>
-        itemIndex === index ? { ...item, pinned: !item.pinned } : item,
-      ),
+      current.map((item) => (item.id === id ? { ...item, pinned: !item.pinned } : item)),
     );
     setMenu(null);
   };
-  const openArchiveConfirmation = (index) => {
-    if (isTurnActive(items[index])) return;
+  const openArchiveConfirmation = (session) => {
+    if (isTurnActive(session)) return;
     setMenu(null);
     onArchiveRequest?.({
-      session: items[index],
+      session,
       confirm: () => {
-        const session = items[index];
-        setItems((current) => current.filter((_, itemIndex) => itemIndex !== index));
+        setItems((current) => current.filter((item) => item.id !== session.id));
         setArchivedItems((current) => [{ ...session, archived: true }, ...current]);
-        setSelected(0);
+        if (currentId === session.id) setSelected(items.find((item) => item.id !== session.id)?.id);
       },
     });
   };
-  const openRestoreConfirmation = (index) => {
-    setArchivedMenu(null);
-    setConfirmation({ kind: "restore", session: archivedItems[index], index });
-  };
-  const openDeleteConfirmation = (index) => {
-    setArchivedMenu(null);
-    setConfirmation({ kind: "delete", session: archivedItems[index], index });
+  const openArchivedAction = (kind, session) => {
+    setMenu(null);
+    setConfirmation({ kind, session });
   };
   const confirmArchivedAction = () => {
     if (!confirmation) return;
-    const { index, session, kind } = confirmation;
+    const { session, kind } = confirmation;
+    setArchivedItems((current) => current.filter((item) => item.id !== session.id));
     if (kind === "restore") {
       const restored = { ...session, archived: false };
-      setArchivedItems((current) => current.filter((_, itemIndex) => itemIndex !== index));
       setItems((current) => [restored, ...current]);
       setArchiveDrawerOpen(false);
-      setSelected(0);
-      onSelectSession?.(restored);
+      selectSession(restored);
     } else {
-      setArchivedItems((current) => current.filter((_, itemIndex) => itemIndex !== index));
+      if (currentId === session.id) setSelected(items[0]?.id);
       if (archivedItems.length === 1) setArchiveDrawerOpen(false);
       onDeleteSession?.(session);
     }
@@ -130,14 +152,14 @@ export function SessionPanel({
   };
   // The title bar uses the same actions even when the sidebar is hidden.
   useImperativeHandle(ref, () => {
-    const active = items.findIndex((item) => item.id === selectedSessionId);
-    const archived = archivedItems.findIndex((item) => item.id === selectedSessionId);
+    const active = items.find((item) => item.id === currentId);
+    const archived = archivedItems.find((item) => item.id === currentId);
     return {
       create: createSession,
-      rename: () => active >= 0 && openRename(active),
-      archive: () => active >= 0 && openArchiveConfirmation(active),
-      restore: () => archived >= 0 && openRestoreConfirmation(archived),
-      delete: () => archived >= 0 && openDeleteConfirmation(archived),
+      rename: () => active && openRename(active),
+      archive: () => active && openArchiveConfirmation(active),
+      restore: () => archived && openArchivedAction("restore", archived),
+      delete: () => archived && openArchivedAction("delete", archived),
     };
   });
   const dialogs = (
@@ -199,23 +221,14 @@ export function SessionPanel({
         />
       </Modal>
       <Modal
-        open={renameOpen}
-        onClose={() => {
-          setRenameOpen(false);
-          setRenameIndex(null);
-        }}
+        open={renameId !== null}
+        onClose={() => setRenameId(null)}
         title="Rename session"
         description="Choose a new name for this conversation."
         className="workspace-session-modal"
         actions={
           <>
-            <button
-              className="btn"
-              onClick={() => {
-                setRenameOpen(false);
-                setRenameIndex(null);
-              }}
-            >
+            <button className="btn" onClick={() => setRenameId(null)}>
               Cancel
             </button>
             <button
@@ -252,60 +265,51 @@ export function SessionPanel({
         <IconButton icon="plus" label="New session" onClick={createSession} />
       </header>
       <div className="workspace-session-list">
-        {items.map((session, index) => (
-          <div className="workspace-session-wrap" key={session.id ?? session.title}>
+        {items.map((session) => (
+          <div
+            className={`workspace-session-wrap ${session.pinned ? "is-pinned" : ""}`}
+            key={session.id}
+          >
             <button
               type="button"
-              className={`workspace-session ${
-                selectedSessionId
-                  ? (session.id ?? session.title) === selectedSessionId
-                    ? "is-selected"
-                    : ""
-                  : selected === index
-                    ? "is-selected"
-                    : ""
-              }`}
-              onClick={() => {
-                setSelected(index);
-                onSelectSession?.(session);
-              }}
+              className={`workspace-session ${currentId === session.id ? "is-selected" : ""}`}
+              aria-current={currentId === session.id ? "true" : undefined}
+              onClick={() => selectSession(session)}
             >
               <span className="workspace-session-pin">
-                {session.pinned && <Icon name="pin" size={12} />}
+                {session.pinned && (
+                  <span role="img" aria-label="Pinned" title="Pinned">
+                    <Icon name="pin" size={12} />
+                  </span>
+                )}
               </span>
               <span>
-                <strong>{session.title}</strong>
+                <strong title={session.title}>{session.title}</strong>
                 <small>{session.time}</small>
               </span>
             </button>
-            <span
-              className={`workspace-session-status is-${session.status ?? "idle"}`}
-              role="img"
-              aria-label={sessionStatusLabels[session.status] ?? sessionStatusLabels.idle}
-              title={sessionStatusLabels[session.status] ?? sessionStatusLabels.idle}
-              aria-hidden={session.status === "idle" || !session.status}
-            />
+            <SessionStatus session={session} />
             <button
               type="button"
               className="workspace-session-more"
               aria-label={`Actions for ${session.title}`}
-              aria-expanded={menu === index}
-              onClick={() => setMenu(menu === index ? null : index)}
+              aria-expanded={menu === session.id}
+              onClick={() => setMenu(menu === session.id ? null : session.id)}
             >
               <Icon name="more" size={14} />
             </button>
-            {menu === index && (
+            {menu === session.id && (
               <div className="workspace-session-menu">
-                <button type="button" onClick={() => openRename(index)}>
+                <button type="button" onClick={() => openRename(session)}>
                   Rename
                 </button>
-                <button type="button" onClick={() => togglePin(index)}>
+                <button type="button" onClick={() => togglePin(session.id)}>
                   {session.pinned ? "Unpin" : "Pin"}
                 </button>
                 <button
                   type="button"
                   disabled={isTurnActive(session)}
-                  onClick={() => openArchiveConfirmation(index)}
+                  onClick={() => openArchiveConfirmation(session)}
                 >
                   Archive
                 </button>
@@ -328,7 +332,7 @@ export function SessionPanel({
           aria-expanded={archiveDrawerOpen}
           onClick={() => {
             setArchiveDrawerOpen((open) => !open);
-            setArchivedMenu(null);
+            setMenu(null);
           }}
         >
           <Icon name="arrow-up" size={13} />
@@ -343,45 +347,48 @@ export function SessionPanel({
             <button
               type="button"
               className="workspace-archive-close"
-              onClick={() => setArchiveDrawerOpen(false)}
+              onClick={() => {
+                setMenu(null);
+                setArchiveDrawerOpen(false);
+              }}
               aria-label="Close archived sessions"
             >
               <Icon name="close" size={13} />
             </button>
           </div>
           <div className="workspace-session-list workspace-archived-list">
-            {archivedItems.map((session, index) => (
-              <div className="workspace-session-wrap" key={session.id ?? session.title}>
+            {archivedItems.map((session) => (
+              <div className="workspace-session-wrap" key={session.id}>
                 <button
                   type="button"
-                  className={`workspace-session ${selectedSessionId === session.id ? "is-selected" : ""}`}
-                  onClick={() => onSelectSession?.(session)}
+                  className={`workspace-session ${currentId === session.id ? "is-selected" : ""}`}
+                  aria-current={currentId === session.id ? "true" : undefined}
+                  onClick={() => selectSession(session)}
                 >
                   <span className="workspace-session-pin" />
                   <span>
-                    <strong>{session.title}</strong>
+                    <strong title={session.title}>{session.title}</strong>
                     <small>{session.time}</small>
                   </span>
                 </button>
-                <span className="workspace-session-archived-label">Archived</span>
                 <button
                   type="button"
                   className="workspace-session-more"
                   aria-label={`Actions for ${session.title}`}
-                  aria-expanded={archivedMenu === index}
-                  onClick={() => setArchivedMenu(archivedMenu === index ? null : index)}
+                  aria-expanded={menu === session.id}
+                  onClick={() => setMenu(menu === session.id ? null : session.id)}
                 >
                   <Icon name="more" size={14} />
                 </button>
-                {archivedMenu === index && (
+                {menu === session.id && (
                   <div className="workspace-session-menu workspace-archived-menu">
-                    <button type="button" onClick={() => openRestoreConfirmation(index)}>
+                    <button type="button" onClick={() => openArchivedAction("restore", session)}>
                       Restore
                     </button>
                     <button
                       type="button"
                       className="is-danger"
-                      onClick={() => openDeleteConfirmation(index)}
+                      onClick={() => openArchivedAction("delete", session)}
                     >
                       Delete permanently
                     </button>

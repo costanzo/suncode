@@ -35,7 +35,7 @@ const reviewGuides = {
       ],
       style: [
         "The heading uses a 14px title and a muted 7px status point.",
-        "The idle card centers a 22px activity icon and a short instruction.",
+        "Latest turn replaces the idle hint when changes or TODO items remain.",
         "The review column is 312px wide with 14px top and 12px side padding.",
       ],
       logic: [
@@ -53,7 +53,7 @@ const reviewGuides = {
       ],
       style: [
         "An empty bar and dashes mark unavailable usage.",
-        "The idle card appears below the context row.",
+        "A short instruction appears above the context row.",
       ],
       logic: [
         "The session has no previous turn, changes or TODOs.",
@@ -64,12 +64,12 @@ const reviewGuides = {
   runningNoChanges: {
     tabs: {
       actions: [
-        "Watch the process card while the agent inspects the project.",
+        "Check the latest activity, model and turn identifier.",
         "Use TODO to track work before any file mutation occurs.",
         "Open the live changes summary when the first modification arrives.",
       ],
       style: [
-        "The process and TODO cards use 11px internal padding, 7px gaps, and 6px corners.",
+        "Activity appears first. Context usage follows the TODO list.",
         "The active status point uses an accent color with a 3px aura and 1.4s pulse.",
         "The context bar turns amber at 75% and red at 90%.",
       ],
@@ -84,13 +84,13 @@ const reviewGuides = {
     tabs: {
       actions: [
         "Track the active process, model, latest activity, and current TODO items.",
-        "Expand CHANGES to inspect the files modified by the current turn.",
+        "Expand Changes to inspect the files modified by the current turn.",
         "Select a file to open that turn’s diff at the selected path.",
       ],
       style: [
         "Running uses the accent status point and a 1.4s pulse animation.",
-        "TODO rows are 16px tall with a 13px marker column and 6px content gap.",
-        "The live changes summary uses a 40px minimum row with compact monospace counts.",
+        "TODO rows use 12px text with a 16px marker column. The current item is bold.",
+        "File rows show the shortest distinct path with a parent folder. Hover to see the full path.",
       ],
       logic: [
         "The agent owns an active turn and is still producing work.",
@@ -121,14 +121,14 @@ const reviewGuides = {
   approval: {
     tabs: {
       actions: [
-        "Read the operation scope before selecting Allow once, Deny, or Allow for session.",
-        "Allow once covers this command. Allow for session enables Full Control for the session.",
-        "Deny stops the pending continuation without running the operation.",
+        "Check the command and working directory. Choose Allow once for this command only.",
+        "Read the scope before choosing Enable Full Control for session.",
+        "Deny stops this turn without running the command. View denied tool opens its Tool activity record.",
       ],
       style: [
-        "An active turn keeps the running heading. A pending request without an active turn shows Awaiting input.",
-        "The approval card uses 11px padding, 9px gaps, and a warning-tinted surface.",
-        "Primary and danger actions are full-width or grouped with equal 30px control height.",
+        "Awaiting approval and the command come before turn metadata and context usage.",
+        "The two single-command actions share a row. The session grant has its own explanation and button.",
+        "Commands and actions use 12px text.",
       ],
       logic: [
         "The turn is suspended before an authority-requiring operation executes.",
@@ -141,12 +141,12 @@ const reviewGuides = {
     tabs: {
       actions: ["Choose Turn off to restore individual approval checks for future operations."],
       style: [
-        "An amber banner sits above the review queue and changes.",
+        "An amber banner sits above turn activity and changes.",
         "The Turn off button remains available while Full Control is enabled.",
       ],
       logic: [
-        "Allow for session enables Full Control for this session only.",
-        "Browser and computer input still have their own approval checks.",
+        "The grant persists for this session until you turn it off in Review.",
+        "Browser access and computer input still require approval.",
       ],
     },
   },
@@ -158,7 +158,7 @@ const reviewGuides = {
         "Submit the answer to resume the suspended turn or skip the question.",
       ],
       style: [
-        "Awaiting input uses a green status point when there is no active turn.",
+        "Awaiting answer and the answered count appear before the question list.",
         "The question window starts at 840 × 640px and fits within the available viewport.",
         "The header and actions stay visible while the question list scrolls independently.",
       ],
@@ -169,12 +169,40 @@ const reviewGuides = {
       ],
     },
   },
+  toolFailure: {
+    tabs: {
+      actions: ["Choose View failed tool to inspect the file path and the error."],
+      style: ["The error and its action appear above any edits or TODO items."],
+      logic: ["Tool activity opens on the failed call in this turn."],
+    },
+  },
+  networkFailure: {
+    tabs: {
+      actions: ["Restore connectivity, then send your message again from Conversation."],
+      style: ["Connection guidance appears directly in the error card."],
+      logic: ["The network was unavailable before a provider request could be recorded."],
+    },
+  },
+  denied: {
+    tabs: {
+      actions: ["Open View denied tool to check the command that was blocked."],
+      style: ["A neutral message records the decision and confirms the command did not run."],
+      logic: ["Deny stops the turn. The tool record remains available for inspection."],
+    },
+  },
+  cancelled: {
+    tabs: {
+      actions: ["Review any earlier edits or send another message to continue."],
+      style: ["A neutral status and short guidance distinguish a manual stop from a failure."],
+      logic: ["Stopping a turn preserves its existing edits and latest TODO list."],
+    },
+  },
   failed: {
     tabs: {
       actions: [
         "Activate the failure summary to open its provider call and focus the error details.",
         "Send a new message from the composer to continue after correcting the issue.",
-        "Open a file in CHANGES to review edits made before the failure.",
+        "Open a file in Changes to review edits made before the failure.",
       ],
       style: [
         "Failure uses the danger token with a static status point and danger-tinted surface.",
@@ -194,6 +222,64 @@ export function WorkspaceReviewPage() {
   const [openGuide, setOpenGuide] = useState(null);
   const states = [
     {
+      id: "approval",
+      title: "Waiting for approval",
+      description: "Review the command, choose an approval scope or deny the request.",
+      side: "right",
+      content: <ReviewExample state="approval" />,
+    },
+    {
+      id: "question",
+      title: "Waiting for answer",
+      description: "Choose an answer or write your own before resuming the turn.",
+      side: "left",
+      content: <ReviewExample state="question" pendingWithoutTurn />,
+    },
+    {
+      id: "fullControl",
+      title: "Full Control enabled",
+      description: "Turn off the grant to restore approval checks for future operations.",
+      side: "right",
+      content: <ReviewExample state="running" fullControl />,
+    },
+    {
+      id: "failed",
+      title: "Provider request failed",
+      description: "Open the failed provider request to inspect the connection error.",
+      side: "left",
+      content: <ReviewExample state="failed" />,
+    },
+    {
+      id: "toolFailure",
+      title: "Tool execution failed",
+      description: "Inspect the failed file read in Tool activity.",
+      side: "right",
+      content: <ReviewExample state="failed" failureKind="tool" changes={[]} todos={[]} />,
+    },
+    {
+      id: "networkFailure",
+      title: "Network unavailable",
+      description: "The connection failed before the provider received the request.",
+      side: "left",
+      content: <ReviewExample state="failed" failureKind="network" changes={[]} todos={[]} />,
+    },
+    {
+      id: "denied",
+      title: "Approval denied",
+      description: "The user declined the command before it started.",
+      side: "right",
+      content: (
+        <ReviewExample state="failed" failureCode="authorization_denied" changes={[]} todos={[]} />
+      ),
+    },
+    {
+      id: "cancelled",
+      title: "Stopped by user",
+      description: "The user stopped an active turn after it changed files.",
+      side: "left",
+      content: <ReviewExample state="cancelled" />,
+    },
+    {
       id: "noSession",
       title: "No session selected",
       description: "The project is open, but no session is selected for inspection.",
@@ -210,9 +296,9 @@ export function WorkspaceReviewPage() {
     {
       id: "idle",
       title: "Idle",
-      description: "No turn is active and the agent is ready for a new instruction.",
+      description: "The latest turn’s edits remain available while the agent is idle.",
       side: "right",
-      content: <ReviewExample state="idle" changes={[]} todos={[]} />,
+      content: <ReviewExample state="idle" todos={[]} initialChangesOpen />,
     },
     {
       id: "runningNoChanges",
@@ -245,62 +331,13 @@ export function WorkspaceReviewPage() {
         />
       ),
     },
-    {
-      id: "approval",
-      title: "Waiting for approval",
-      description: "A sensitive operation is paused for an explicit decision.",
-      side: "left",
-      content: <ReviewExample state="approval" />,
-    },
-    {
-      id: "fullControl",
-      title: "Full Control enabled",
-      description: "The session can authorize further operations until Full Control is turned off.",
-      side: "left",
-      content: <ReviewExample state="running" fullControl />,
-    },
-    {
-      id: "question",
-      title: "Waiting for answer",
-      description: "The agent needs a choice or custom input to continue.",
-      side: "right",
-      content: <ReviewExample state="question" pendingWithoutTurn />,
-    },
-    {
-      id: "failed",
-      title: "Turn failed",
-      description: "The current turn stopped before completion.",
-      side: "left",
-      content: <ReviewExample state="failed" />,
-    },
   ];
   return (
     <>
       <PageHeader
         title="Review"
-        description="Agent progress, token usage, approval decisions, questions, turn changes, failures and TODOs."
+        description="Respond to pending requests, inspect failures and follow the latest turn."
       />
-      <Section
-        id="todo-lifecycle"
-        title="TODO lifecycle"
-        description="Keep the latest list after a turn ends. Starting the next turn clears it until that turn writes its own list."
-      >
-        <TodoLifecycleSpecimen />
-      </Section>
-      <Section
-        id="failure-navigation"
-        title="Failure details"
-        description="Activate the error summary to open the failed call. Use the controls to review loading and unavailable details."
-      >
-        <FailureNavigationSpecimen />
-      </Section>
-      <Section
-        id="question-window"
-        title="Question window"
-        description="Expand the question card to answer in a resizable window. Close and reopen it to check draft retention. The controls below simulate the request and its result."
-      >
-        <QuestionWindowSpecimen />
-      </Section>
       <Section id="review-panel" title="Agent sidebar">
         <div className="workspace-state-grid">
           {states.map((state) => (
@@ -318,6 +355,27 @@ export function WorkspaceReviewPage() {
             </WorkspaceGuideState>
           ))}
         </div>
+      </Section>
+      <Section
+        id="question-window"
+        title="Question window"
+        description="Expand the card, type an answer, then close and reopen the window to check that your draft is still there."
+      >
+        <QuestionWindowSpecimen />
+      </Section>
+      <Section
+        id="failure-navigation"
+        title="Failure details"
+        description="Open the failed call. Use the controls to review loading and unavailable details."
+      >
+        <FailureNavigationSpecimen />
+      </Section>
+      <Section
+        id="todo-lifecycle"
+        title="TODO lifecycle"
+        description="Keep the latest list after a turn ends. Starting the next turn clears it until that turn writes its own list."
+      >
+        <TodoLifecycleSpecimen />
       </Section>
     </>
   );

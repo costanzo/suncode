@@ -66,6 +66,7 @@ import {
   WebShellPage,
 } from "../projects/web/index.jsx";
 import { DialogWindowPage } from "../projects/desktop/dialog-window/index.jsx";
+import { getDesktopSettingsContext } from "../projects/desktop/desktopPreview.js";
 import { SettingsPage } from "../projects/desktop/settings/index.jsx";
 import { WorkspacePage } from "../projects/desktop/workspace/index.jsx";
 import { WorkspaceSessionsPage } from "../projects/desktop/workspace/sessions/index.jsx";
@@ -311,6 +312,24 @@ export function DesignSystemApp() {
   const mobileMenuRef = useRef(null);
   const priorMenuOpenRef = useRef(false);
   const Page = routes[path];
+  // Desktop settings are a separate window. Keep the invoking review page mounted
+  // so returning to it preserves the selected session, draft and local images.
+  const origin =
+    path === "/projects/desktop/settings" ? getDesktopSettingsContext().returnPath : path;
+  const keepOrigin =
+    origin.startsWith("/projects/desktop/workspace") || origin === "/platforms/desktop/anatomy";
+  const OriginPage = keepOrigin ? routes[origin] : null;
+  const savedPosition = useRef(null);
+  useEffect(() => {
+    if (origin === path && savedPosition.current) {
+      const { y, control, returnPath, composer } = savedPosition.current;
+      savedPosition.current = null;
+      if (path !== returnPath) return;
+      window.scrollTo({ top: y, behavior: "instant" });
+      const target = control?.isConnected && control.getClientRects().length ? control : composer;
+      target?.focus({ preventScroll: true });
+    }
+  }, [origin, path]);
   const activeModule = getModuleForPath(path);
   const sidebarItems = activeModule?.items ?? [overviewItem];
 
@@ -490,7 +509,29 @@ export function DesignSystemApp() {
           />
         )}
         <main className="browser-main">
-          <div className="browser-content">{Page ? <Page /> : <NotFoundPage path={path} />}</div>
+          <div className="browser-content">
+            {OriginPage && (
+              <div
+                key={origin}
+                hidden={origin !== path}
+                className="desktop-settings-origin"
+                onClick={(event) => {
+                  if (window.location.hash !== "#/projects/desktop/settings") return;
+                  savedPosition.current = {
+                    y: window.scrollY,
+                    returnPath: path,
+                    control: event.target.closest("button"),
+                    composer: event.target
+                      .closest(".workspace-window")
+                      ?.querySelector(".workspace-composer textarea"),
+                  };
+                }}
+              >
+                <OriginPage />
+              </div>
+            )}
+            {(!OriginPage || path !== origin) && (Page ? <Page /> : <NotFoundPage path={path} />)}
+          </div>
         </main>
       </div>
     </div>

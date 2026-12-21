@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { PageHeader, Section } from "../../../../shared/PagePrimitives.jsx";
 import { WorkspaceGuideState } from "../WorkspaceGuide.jsx";
-import { archivedSessions, SessionPanel } from "../panels/sessions/index.js";
+import { archivedSessions, primarySessions, SessionPanel } from "../panels/sessions/index.js";
 import { DialogWindowConfirmation } from "../../dialog-window/index.jsx";
 
 const sessionGuides = {
@@ -15,9 +15,8 @@ const sessionGuides = {
         "Use the session list as the return point for future turns.",
       ],
       style: [
-        "Panel header: 12px UI font at 600 weight, with 14px top, 16px side, and 10px bottom margins.",
-        "Empty state: centered 22px icon, 12px title, 10px supporting text, and 44px top / 32px bottom padding.",
-        "The panel uses a 6px radius and 1px graphite border; no status dot appears because there is no agent process.",
+        "The panel header uses 12px semibold text with the New session button on the right.",
+        "A centered icon and a short instruction appear in the empty list.",
       ],
       logic: [
         "The project has no saved conversations.",
@@ -36,13 +35,13 @@ const sessionGuides = {
         "Pin sessions that need to stay visible at the top.",
       ],
       style: [
-        "Rows are 48px high with a 4px list gap; titles are 12px at weight 500 and recency is 11px muted text.",
-        "The list has 16px horizontal padding; the row content uses 4px top/bottom and 10px right padding.",
-        "The right side reserves 16px for status and 28px for overflow actions; idle sessions keep that slot quiet.",
+        "Rows are 48px high with a 4px gap. Titles use 12px text and recency uses 11px text.",
+        "Hover over a truncated title to see its full name.",
+        "The status column remains empty for idle sessions.",
       ],
       logic: [
         "Recent sessions are available but none are marked as pinned.",
-        "Pinning changes only the ordering metadata, not the conversation content.",
+        "Pinning moves a conversation into the first group and preserves the current selection.",
         "Archiving removes a session from this list after confirmation.",
       ],
     },
@@ -57,29 +56,28 @@ const sessionGuides = {
         "Keep the pin for sessions that are revisited frequently.",
       ],
       style: [
-        "Pinned rows use a 12px accent pin icon; the title remains 12px/500 and the recency line remains 11px.",
+        "A 12px accent pin marks each pinned row. A gap separates the two groups.",
         "The selected row uses the active surface with a 1px strong border and keeps the 48px row height.",
-        "Pin, status, and overflow controls occupy separate fixed columns: 18px, 16px, and 28px.",
+        "Separate columns keep pin, status and action icons aligned.",
       ],
       logic: [
-        "Pinned sessions remain in the same list and are identified by metadata.",
-        "Unpinning removes the pin cue while preserving recency.",
-        "The list supports mixed pinned and unpinned sessions.",
+        "Pinned sessions come first. Each group keeps the original recency order.",
+        "Unpinning returns the session to its place among recent sessions.",
+        "New sessions appear below all pins and become selected.",
       ],
     },
   },
   statuses: {
-    title: "Agent status states",
+    title: "Session status",
     side: "left",
     tabs: {
       actions: [
-        "Select a session to inspect its conversation and Review panel.",
-        "Use the status dot as a quick signal before opening the session.",
-        "Open Review for the full process, approval, question, or failure details.",
+        "Hover over an indicator to read the status.",
+        "Select a session in the project window and open Review for details.",
       ],
       style: [
-        "Status dots are 7px circles with a 3px outer aura; running pulses at 1.4s, approval at 1.6s, and answer-needed at 1.8s.",
-        "Accent, warning, success, and danger tokens distinguish running, approval, answer-needed, and failed states; idle has no visible pulse.",
+        "Only running sessions have a pulsing dot. An amber lock requests approval and an amber speech bubble requests an answer.",
+        "A warning triangle marks failure. A muted square marks a turn stopped by the user.",
         "The indicator sits in a fixed 16px column between session content and the 28px overflow action column.",
       ],
       logic: [
@@ -96,11 +94,11 @@ const sessionGuides = {
       actions: [
         "Open Archived sessions at the bottom of the sidebar to reveal the drawer.",
         "Select an archived session to review its history in read-only mode.",
-        "Use Restore or Delete permanently from the archived session actions menu; both require confirmation.",
+        "Restore and Delete permanently both require confirmation.",
       ],
       style: [
         "The archived drawer overlays the lower half of the sidebar so the active session list remains present underneath.",
-        "Archived rows keep the 48px session rhythm and replace live process status with a quiet Archived label.",
+        "The drawer heading identifies archived sessions. Each row keeps its full title tooltip.",
         "The drawer uses a raised surface, strong top border, and restrained shadow to separate it from active navigation.",
       ],
       logic: [
@@ -117,30 +115,22 @@ export function WorkspaceSessionsPage() {
   const [archiveRequest, setArchiveRequest] = useState(null);
   const noSessions = [];
   const sessionsWithoutPins = [
-    { title: "Provider migration review", time: "1d ago" },
-    { title: "Desktop navigation polish", time: "Aug 26" },
+    { id: "provider", title: "Provider migration review", time: "1d ago" },
+    { id: "navigation", title: "Desktop navigation polish", time: "Aug 26" },
   ];
   const sessionsWithPins = [
-    { title: "Workspace information architecture", time: "2m ago", pinned: true },
-    { title: "Provider migration review", time: "1d ago", pinned: true },
-    { title: "Desktop navigation polish", time: "Aug 26" },
-  ];
-  const sessionsByAgentStatus = [
-    { title: "Idle session", time: "Just now", status: "idle" },
-    { title: "Workspace indexing", time: "1m ago", status: "running" },
-    { title: "Production build approval", time: "4m ago", status: "approval" },
-    { title: "Layout decision needed", time: "12m ago", status: "question" },
-    { title: "Provider request failed", time: "1d ago", status: "failed" },
-  ];
-  const activeSessionsWithArchive = [
     {
+      id: "architecture",
       title: "Workspace information architecture",
       time: "2m ago",
       pinned: true,
-      status: "running",
     },
-    { title: "Provider migration review", time: "1d ago", status: "approval" },
-    { title: "Desktop navigation polish", time: "Aug 26" },
+    sessionsWithoutPins[0],
+    { ...sessionsWithoutPins[1], pinned: true },
+  ];
+  const sessionsByAgentStatus = [
+    ...primarySessions,
+    { id: "stopped", title: "Cancelled build", time: "Aug 23", status: "idle", stopped: true },
   ];
   const states = [
     {
@@ -163,8 +153,8 @@ export function WorkspaceSessionsPage() {
     },
     {
       id: "statuses",
-      title: "Agent status states",
-      description: "Five sessions mapped to the Review panel status variants.",
+      title: "Session status",
+      description: "Compare running, approval, question, failed, stopped and idle indicators.",
       sessions: sessionsByAgentStatus,
     },
     {
@@ -172,7 +162,7 @@ export function WorkspaceSessionsPage() {
       title: "Archived sessions",
       description:
         "Active sessions remain visible while archived history opens in a half-height overlay drawer.",
-      sessions: activeSessionsWithArchive,
+      sessions: primarySessions,
       archivedSessions,
     },
   ];

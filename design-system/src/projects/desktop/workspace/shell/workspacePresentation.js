@@ -1,14 +1,21 @@
 import { isTurnActive, isWaiting } from "../data/sessions.js";
 
+export const reviewBreakpoint = 1100;
+
 // Use the project window width. Keep the user's selected panes intact while hidden.
 export function workspaceLayout(width, navigation, rightRegion, drawer) {
   const gutters = width > 620;
   return {
     gutters,
     navigation: width > 860 ? navigation : null,
-    rightRegion: width > 1100 || rightRegion === "preview" ? rightRegion : null,
+    rightRegion: width > reviewBreakpoint || rightRegion === "preview" ? rightRegion : null,
     drawer: gutters ? drawer : null,
   };
+}
+
+export function reviewMode(width, rightRegion, opened) {
+  if (width <= reviewBreakpoint) return opened ? "overlay" : "hidden";
+  return rightRegion === "review" ? "inline" : "hidden";
 }
 
 export function sessionPresentation(session) {
@@ -37,7 +44,7 @@ export function sessionPresentation(session) {
   return {
     conversation:
       status === "running" ? "content-updating" : status === "idle" ? "content-waiting" : status,
-    review: status,
+    review: status === "idle" && session.stopped ? "cancelled" : status,
     tools: hasHistory ? (toolsByStatus[status] ?? status) : "empty",
     menu: status === "idle" ? "active" : status,
   };

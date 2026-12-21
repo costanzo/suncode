@@ -65,7 +65,8 @@
 }
 
 .workspace-tool-live-output {
-  min-height: 220px;
+  min-height: 120px;
+  font: var(--conversation-caption-size) / 1.45 var(--font-mono);
   max-height: 280px;
   margin: 0;
   padding: 10px;

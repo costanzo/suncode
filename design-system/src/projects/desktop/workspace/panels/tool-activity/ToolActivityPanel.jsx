@@ -3,11 +3,22 @@ import { useEffect, useRef, useState } from "react";
 import { Icon } from "../../../../../shared/Icon.jsx";
 
 import { IconButton } from "../../shared/IconButton.jsx";
+import { completedTurnId } from "../../data/review.js";
+import { CopyToolDetails } from "./CopyToolDetails.jsx";
+
+const failedManifestRead = {
+  title: "Read missing workspace manifest",
+  state: "Failed",
+  tone: "danger",
+  request: "design-system/src/projects/desktop/workspace/manifest.json",
+  result: "The file could not be found",
+  error: "file_not_found",
+};
 
 const toolActivityTurns = [
   {
-    id: "0198e82c",
-    title: "Turn 0198e82c",
+    id: completedTurnId,
+    title: `Turn ${completedTurnId}`,
     preview: "Add the Workspace surface to the design system, but keep each major area…",
     status: "Running",
     tools: [
@@ -39,14 +50,7 @@ const toolActivityTurns = [
         request: "design-system/src/app/navigation.js",
         result: "Waiting for the running compile command to finish",
       },
-      {
-        title: "Read missing workspace manifest",
-        state: "Failed",
-        tone: "danger",
-        request: "design-system/src/projects/desktop/workspace/manifest.json",
-        result: "The file could not be found",
-        error: "file_not_found",
-      },
+      failedManifestRead,
     ],
   },
 ];
@@ -86,8 +90,8 @@ const completedToolActivityTurns = [
 function buildTurn(state, tone, result, live) {
   return [
     {
-      id: "0198e82c",
-      title: "Turn 0198e82c",
+      id: completedTurnId,
+      title: `Turn ${completedTurnId}`,
       preview: "Check the provider migration and verify the design system still builds.",
       status: state,
       tools: [{ title: "Run a shell command", state, tone, request: "vite build", result, live }],
@@ -106,6 +110,15 @@ const activityByState = {
     "rendering chunks...",
   ]),
   denied: buildTurn("Denied", "danger", "Approval denied"),
+  failed: [
+    {
+      id: completedTurnId,
+      title: `Turn ${completedTurnId}`,
+      preview: "Read the workspace manifest.",
+      status: "Failed",
+      tools: [failedManifestRead],
+    },
+  ],
   stopped: buildTurn("Stopped", "danger", "Turn cancelled"),
 };
 
@@ -129,6 +142,9 @@ export function ToolActivityPanel({
   const handledFocusRequest = useRef(null);
   const turn = turns[selectedTurn] ?? turns[0];
   const tool = turn?.tools[selectedTool] ?? turn?.tools[0];
+  const callCount = turns.reduce((sum, entry) => sum + entry.tools.length, 0);
+  const position = tool ? `${turn.title} · Call ${selectedTool + 1} of ${turn.tools.length}` : "";
+  const output = tool?.live?.slice(0, visibleOutputLines).join("\n");
   useEffect(() => {
     if (!focusRequest) return;
     const turnIndex = turns.findIndex((entry) => entry.id === focusRequest.turnId);
@@ -177,15 +193,11 @@ export function ToolActivityPanel({
         <span>
           {empty
             ? "0 turns"
-            : `${turns.length} turn · ${turns.reduce((sum, item) => sum + item.tools.length, 0)} calls`}
+            : `${turns.length} ${turns.length === 1 ? "turn" : "turns"} · ${callCount} ${callCount === 1 ? "call" : "calls"}`}
         </span>
         <div />
         <div className="workspace-tool-activity-actions">
-          <IconButton
-            icon="copy"
-            label="Copy tool activity"
-            onClick={() => navigator.clipboard?.writeText("Tool activity preview")}
-          />
+          <CopyToolDetails key={position} tool={tool} position={position} output={output} />
           <IconButton
             icon="close"
             label="Close tool activity"
@@ -211,8 +223,10 @@ export function ToolActivityPanel({
                   className={`workspace-tool-turn ${selectedTurn === turnIndex ? "is-selected" : ""}`}
                   aria-expanded={expandedTurns.has(turnIndex)}
                   onClick={() => {
-                    setSelectedTurn(turnIndex);
-                    setSelectedTool(0);
+                    if (selectedTurn !== turnIndex) {
+                      setSelectedTurn(turnIndex);
+                      setSelectedTool(0);
+                    }
                     setExpandedTurns((current) => {
                       const next = new Set(current);
                       if (next.has(turnIndex)) next.delete(turnIndex);
@@ -238,6 +252,8 @@ export function ToolActivityPanel({
                       <button
                         type="button"
                         key={entry.title}
+                        title={entry.title}
+                        aria-label={`${entry.title}, ${entry.state}`}
                         ref={
                           selectedTurn === turnIndex && selectedTool === toolIndex
                             ? selectedRowRef
@@ -276,20 +292,10 @@ export function ToolActivityPanel({
               aria-label={tool.title}
             >
               <div>
-                <code>
-                  {turn.title} · {tool.state.toUpperCase()}
-                </code>
+                <code>{position}</code>
                 <h3>{tool.title}</h3>
               </div>
               <span className={`workspace-tool-state is-${tool.tone}`}>{tool.state}</span>
-            </div>
-            <div className="workspace-tool-meta">
-              <span>TOOL CALL</span>
-              <code>
-                {turn.id} · {selectedTool + 1} of {turn.tools.length}
-              </code>
-              <span>STATUS</span>
-              <code>{tool.state}</code>
             </div>
             <div className="workspace-tool-detail-section">
               <span>Request</span>
@@ -302,7 +308,7 @@ export function ToolActivityPanel({
                   <small>Following tail · {visibleOutputLines} lines</small>
                 </div>
                 <pre className="workspace-tool-live-output" aria-live="polite">
-                  <code>{tool.live.slice(0, visibleOutputLines).join("\n")}</code>
+                  <code>{output}</code>
                 </pre>
               </div>
             )}

@@ -13,7 +13,7 @@ export function DesktopAnatomyPage() {
       <Section
         id="window-anatomy"
         title="Project window anatomy"
-        description="Sessions and Explorer share the left side. Above 1100 DIP, Review shows a pending approval on the right. Open a changed file to inspect the turn in the bottom drawer."
+        description="Sessions and Explorer share the left side. Review shows the pending approval on the right above 1100 DIP. In narrower windows, select Approval required to open it over the conversation."
       >
         <div className="ubuntu-workspace-scroll">
           <div className="ubuntu-workspace-preview">

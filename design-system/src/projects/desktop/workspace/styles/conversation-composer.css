@@ -219,3 +219,73 @@
   width: var(--space-5);
   height: var(--space-5);
 }
+
+.workspace-composer-status,
+.workspace-undo-remove {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  column-gap: var(--space-3);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.workspace-undo-remove {
+  justify-content: space-between;
+  min-height: var(--control-sm);
+  padding: 0 var(--space-3);
+  color: var(--text-secondary);
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.workspace-undo-remove button,
+.workspace-composer-status button {
+  min-height: var(--conversation-action-size);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: 600 12px var(--font-ui);
+  color: var(--text);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.workspace-composer-footer .workspace-draft-stop,
+.workspace-composer-modal .workspace-draft-stop {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--conversation-action-size);
+  margin-right: auto;
+  padding: 0 var(--space-2);
+  color: var(--danger);
+  border: 1px solid var(--danger-border);
+  background: var(--danger-surface);
+  border-radius: var(--radius-sm);
+  font: 600 11px var(--font-ui);
+  cursor: pointer;
+}
+
+.workspace-draft-stop:hover {
+  border-color: var(--danger);
+}
+.workspace-composer-modal .workspace-draft-stop {
+  min-height: var(--control-sm);
+}
+.workspace-composer-settings .dropdown-key-required {
+  display: block;
+  color: var(--warning);
+  font: 11px/1.3 var(--font-ui);
+}
+
+@container (max-width: 410px) {
+  .workspace-composer-footer .workspace-draft-stop {
+    padding: 0 var(--space-1);
+  }
+  .workspace-composer-footer .workspace-draft-stop span {
+    display: none;
+  }
+}

@@ -66,45 +66,49 @@ export function QuestionCard({ questions, outcome = "success", onResolved }) {
   }
 
   return (
-    <>
-      <div
-        className="workspace-question-card"
-        role="group"
-        tabIndex={-1}
-        aria-label="Clarification needed"
-        aria-busy={submitting}
-      >
-        <header className="workspace-question-card-heading">
-          <div>
-            <strong>Clarification needed</strong>
-            <span>The agent is waiting for your answer</span>
-          </div>
-          <button
-            type="button"
-            className="workspace-icon-button"
-            aria-label="Expand questions"
-            title="Expand questions"
-            onClick={() => setExpanded(true)}
-          >
-            <Icon name="expand" size={15} />
-          </button>
-        </header>
-        <QuestionFields
-          questions={questions}
-          answers={answers}
-          onChange={updateAnswer}
-          disabled={submitting}
-        />
-        {error && !expanded && (
-          <p className="workspace-question-error" role="alert">
-            {error}
-          </p>
-        )}
-        <footer className="workspace-question-actions">{actions("sm")}</footer>
-        {submitting && !expanded && (
-          <small role="status">{status === "skip" ? "Skipping…" : "Submitting…"}</small>
-        )}
-      </div>
+    <div
+      className="workspace-question-card"
+      role="group"
+      tabIndex={-1}
+      aria-label="Clarification needed"
+      aria-busy={submitting}
+      onKeyDown={(event) => {
+        // Escape in the nested question window must leave the narrow Review panel open.
+        if (!expanded || event.key !== "Escape") return;
+        event.preventDefault();
+        event.stopPropagation();
+        close();
+      }}
+    >
+      <header className="workspace-question-card-heading">
+        <span role="status">
+          {answered} of {questions.length} answered
+        </span>
+        <button
+          type="button"
+          className="workspace-icon-button"
+          aria-label="Expand questions"
+          title="Expand questions"
+          onClick={() => setExpanded(true)}
+        >
+          <Icon name="expand" size={15} />
+        </button>
+      </header>
+      <QuestionFields
+        questions={questions}
+        answers={answers}
+        onChange={updateAnswer}
+        disabled={submitting}
+      />
+      {error && !expanded && (
+        <p className="workspace-question-error" role="alert">
+          {error}
+        </p>
+      )}
+      <footer className="workspace-question-actions">{actions("sm")}</footer>
+      {submitting && !expanded && (
+        <small role="status">{status === "skip" ? "Skipping…" : "Submitting…"}</small>
+      )}
       {expanded &&
         createPortal(
           <Modal
@@ -142,6 +146,6 @@ export function QuestionCard({ questions, outcome = "success", onResolved }) {
           </Modal>,
           document.body,
         )}
-    </>
+    </div>
   );
 }

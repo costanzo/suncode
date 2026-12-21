@@ -1,5 +1,6 @@
 import { Icon } from "../../../../shared/Icon.jsx";
 import { repositoryChanges, repositoryBranch } from "../data/review.js";
+import { composerModel, modelSelection } from "../data/conversation.js";
 import { McpLoadingStatus } from "./McpLoadingStatus.jsx";
 import { RemoteServerStatus } from "./RemoteServerStatus.jsx";
 import { sessionCounts } from "./workspacePresentation.js";
@@ -34,9 +35,17 @@ export function SessionCounts({ running, waiting, showDetails = true }) {
   );
 }
 
-export function WorkspaceFooter({ sessions, gitAvailable, showDetails, children }) {
+export function WorkspaceFooter({
+  sessions,
+  gitAvailable,
+  showDetails,
+  newProject,
+  onOpenReview,
+  children,
+}) {
   const counts = sessionCounts(sessions);
-  const transferring = counts.running > counts.waiting;
+  const transferring = sessions.find((item) => item.status === "running");
+  const { model } = modelSelection(transferring?.model);
   return (
     <footer className="workspace-statusbar">
       {children ?? (
@@ -45,34 +54,50 @@ export function WorkspaceFooter({ sessions, gitAvailable, showDetails, children 
             {gitAvailable && (
               <>
                 <code>{repositoryBranch}</code>
-                {showDetails && (
-                  <>
-                    <b>{repositoryChanges.length} changed</b>
-                    <span>+{additions}</span>
-                    <i>-{deletions}</i>
-                  </>
-                )}
+                {showDetails &&
+                  (newProject ? (
+                    <b>Clean</b>
+                  ) : (
+                    <>
+                      <b>{repositoryChanges.length} changed</b>
+                      <span>+{additions}</span>
+                      <i>-{deletions}</i>
+                    </>
+                  ))}
               </>
+            )}
+            {onOpenReview && (
+              <button
+                type="button"
+                className="workspace-footer-review"
+                onClick={() => onOpenReview()}
+              >
+                Review
+              </button>
             )}
           </div>
           <div>
             <code
               title={
                 transferring
-                  ? "OpenAI / gpt-5.6-sol · 12.4 KiB uploaded, 84.2 KiB downloaded"
+                  ? `${composerModel(model).provider} / ${model} · 12.4 KiB uploaded, 84.2 KiB downloaded`
                   : "No active provider transfers"
               }
             >
               {transferring ? "↑ 12.4 KiB/s  ↓ 84.2 KiB/s" : "↑ 0 B/s  ↓ 0 B/s"}
             </code>
-            <RemoteServerStatus configured connected showDetails={showDetails} />
-            <McpLoadingStatus
-              settled={3}
-              total={5}
-              connected={2}
-              failed={1}
-              showDetails={showDetails}
-            />
+            {!newProject && (
+              <>
+                <RemoteServerStatus configured connected showDetails={showDetails} />
+                <McpLoadingStatus
+                  settled={3}
+                  total={5}
+                  connected={2}
+                  failed={1}
+                  showDetails={showDetails}
+                />
+              </>
+            )}
             <SessionCounts {...counts} showDetails={showDetails} />
           </div>
         </>

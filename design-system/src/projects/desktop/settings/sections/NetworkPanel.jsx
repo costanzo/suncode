@@ -227,7 +227,7 @@ export function NetworkPanel({ onSave }) {
         )}
       </div>
       <div className="settings-actions">
-        <Button variant="primary" size="sm" onClick={onSave}>
+        <Button variant="primary" size="sm" onClick={() => onSave("HTTPS settings saved.")}>
           Save HTTPS setting
         </Button>
         <span className="settings-save-status" role="status">

@@ -53,38 +53,56 @@
 }
 
 .workspace-git > header {
-  grid-template-columns:
-    16px 8px minmax(0, 190px) 8px 1px 8px max-content minmax(0, 1fr)
-    210px 8px 26px 8px 26px 8px 26px 8px 26px;
-  gap: 0;
-  min-height: 36px;
+  display: flex;
+  gap: var(--space-2);
+  min-height: var(--control-md);
 }
 
 .workspace-git > header > .workspace-git-icon {
-  grid-column: 1;
+  flex: none;
   color: var(--git-accent);
 }
 
 .workspace-git > header > strong {
-  grid-column: 3;
+  max-width: var(--workspace-branch-width);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .workspace-git > header > .workspace-git-divider {
-  grid-column: 5;
   width: 1px;
-  height: 18px;
+  height: var(--space-4);
   background: var(--border);
 }
 
-.workspace-git > header > .workspace-scope {
-  grid-column: 7;
+.workspace-git-range {
+  display: none;
+  flex: none;
+  height: var(--control-sm);
+  padding-inline: var(--space-2);
+  color: var(--text);
+  background: var(--surface-inset);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  font-size: var(--diff-reviewer-caption-size);
 }
 
-.workspace-git > header > input {
-  grid-column: 9;
+.workspace-git-actions {
+  display: flex;
+  flex: none;
+  gap: var(--space-1);
+  padding-right: var(--space-2);
+  border-right: 1px solid var(--border);
+}
+
+.workspace-git > header > .workspace-icon-button {
+  flex: none;
+}
+
+.workspace-git > header > .workspace-scope,
+.workspace-git > header > .workspace-git-range {
+  margin-right: auto;
 }
 
 .workspace-trace > header {
@@ -150,32 +168,36 @@
 
 /* Avalonia measures the drawer itself, independent of the review page's side rail. */
 @container workspace-git (width < 980px) {
-  .workspace-git:not(.workspace-turn-diff) > header {
-    display: flex;
-    gap: var(--space-2);
-    min-width: 0;
-  }
-
   .workspace-git > header > .workspace-git-divider,
   .workspace-git > header > .workspace-scope {
     display: none;
   }
 
+  .workspace-git > header > .workspace-git-range {
+    display: block;
+  }
+
   .workspace-git:not(.workspace-turn-diff) > header > strong {
-    width: clamp(48px, calc(100cqi - 465px), 190px);
-    margin-right: auto;
-  }
-
-  .workspace-git:not(.workspace-turn-diff) > header > input {
-    width: 210px;
-  }
-
-  .workspace-git > header > .workspace-icon-button {
     flex-shrink: 0;
+    max-width: clamp(48px, calc(100cqi - 465px), var(--workspace-branch-width));
   }
 
-  .workspace-git > .workspace-git-body {
+  .workspace-git > .workspace-git-body,
+  .workspace-git.workspace-drawer > header {
     min-width: 0;
+  }
+}
+
+@container workspace-git (width < 460px) {
+  .workspace-git:not(.workspace-turn-diff) > header {
+    flex-wrap: wrap;
+    padding-block: var(--space-1);
+    gap: var(--space-1);
+  }
+
+  .workspace-git > header > input {
+    order: 1;
+    width: 100%;
   }
 }
 

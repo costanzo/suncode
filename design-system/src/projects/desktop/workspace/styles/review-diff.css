@@ -12,19 +12,19 @@
   border-bottom: 0;
 }
 .workspace-turn-change b {
-  font: 700 10px var(--font-mono);
+  font: 700 var(--conversation-caption-size) var(--font-mono);
   text-align: center;
 }
 .workspace-turn-change code {
   overflow: hidden;
   color: var(--text-secondary);
-  font: 9px var(--font-mono);
+  font: var(--conversation-caption-size) var(--font-mono);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .workspace-turn-change > small {
   color: var(--text-muted);
-  font: 8px var(--font-mono);
+  font: var(--conversation-caption-size) var(--font-mono);
   white-space: nowrap;
 }
 
@@ -41,10 +41,15 @@
   padding: 0;
   color: var(--text-secondary);
   background: transparent;
-  border: 0;
-  border-radius: 5px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
   font-size: 11px;
   font-weight: 500;
+}
+
+.workspace-scope button:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--surface-hover);
 }
 
 .workspace-diff {
@@ -67,17 +72,6 @@
   font: 11px var(--font-mono);
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.workspace-diff-heading span {
-  font: 11px var(--font-mono);
-  white-space: nowrap;
-}
-.workspace-diff-heading b {
-  color: var(--git-success);
-}
-.workspace-diff-heading i {
-  color: var(--git-danger);
-  font-style: normal;
 }
 .workspace-diff pre {
   height: calc(100% - 30px);

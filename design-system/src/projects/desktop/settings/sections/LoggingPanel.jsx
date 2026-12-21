@@ -107,7 +107,7 @@ export function LoggingPanel({ onSave }) {
         </SettingRow>
       </div>
       <div className="settings-actions">
-        <Button variant="primary" size="sm" onClick={onSave}>
+        <Button variant="primary" size="sm" onClick={() => onSave("Logging settings saved.")}>
           Save logging settings
         </Button>
         <span className="settings-save-status" role="status">
@@ -146,7 +146,7 @@ export function LoggingPanel({ onSave }) {
         </SettingRow>
       </div>
       <div className="settings-actions">
-        <Button variant="primary" size="sm" onClick={onSave}>
+        <Button variant="primary" size="sm" onClick={() => onSave("Image location saved.")}>
           Save image location
         </Button>
         <span className="settings-save-status" role="status">

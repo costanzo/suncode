@@ -1,9 +1,17 @@
 // Conversation fixtures used by the desktop workspace specimens.
 
+import { isProviderConfigured } from "../../desktopPreview.js";
 import { providerCatalog } from "../../settings/data/catalog.js";
 
 export const workspaceModelGroups = Object.entries(providerCatalog).map(
-  ([id, { label, models, keyPreview }]) => ({ id, label, models, configured: Boolean(keyPreview) }),
+  ([id, { label, models }]) => ({
+    id,
+    label,
+    models,
+    get configured() {
+      return isProviderConfigured(id);
+    },
+  }),
 );
 
 // Match the model capabilities in the desktop catalog (llm_model.sql).
@@ -42,6 +50,8 @@ const textOnly = new Set(["deepseek-v4-pro", "glm-5.2", "glm-5.3", "MiniMax-M4",
 export function composerModel(model) {
   const group = workspaceModelGroups.find((provider) => provider.models.includes(model));
   return {
+    providerId: group?.id,
+    provider: group?.label,
     configured: group?.configured ?? false,
     vision: Boolean(group) && !textOnly.has(model),
     efforts: modelEfforts[model] ?? providerEfforts[group?.id] ?? [],

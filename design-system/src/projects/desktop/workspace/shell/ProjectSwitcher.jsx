@@ -1,8 +1,16 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ProjectFolderPicker } from "../../index.jsx";
+import { openPreviewProject } from "../../desktopPreview.js";
 import { Icon } from "../../../../shared/Icon.jsx";
 import { workspaceRecentProjects } from "../data/projects.js";
 
-export function ProjectSwitcher({ projects = workspaceRecentProjects, initialOpen = true }) {
+export function ProjectSwitcher({
+  projects = workspaceRecentProjects,
+  initialOpen = true,
+  interactive = false,
+}) {
+  const [picker, setPicker] = useState(false);
+  const closePicker = useCallback(() => setPicker(false), []);
   const [open, setOpen] = useState(initialOpen);
   const switcherRef = useRef(null);
   const currentProject = projects.find((project) => project.current) ??
@@ -39,13 +47,17 @@ export function ProjectSwitcher({ projects = workspaceRecentProjects, initialOpe
         <strong>{currentProject.name}</strong>
         <Icon name="chevron-right" size={12} className="project-switcher-chevron" />
       </button>
+      {picker && <ProjectFolderPicker open onClose={closePicker} />}
       {open && (
         <div className="project-switcher-menu" role="menu" aria-label="Project actions">
           <button
             type="button"
             className="project-switcher-action"
             role="menuitem"
-            onClick={closeMenu}
+            onClick={() => {
+              closeMenu();
+              if (interactive) setPicker(true);
+            }}
           >
             <Icon name="folder" size={14} />
             <span>
@@ -64,7 +76,10 @@ export function ProjectSwitcher({ projects = workspaceRecentProjects, initialOpe
                   className="project-switcher-project"
                   role="menuitem"
                   key={project.id}
-                  onClick={closeMenu}
+                  onClick={() => {
+                    closeMenu();
+                    if (interactive) openPreviewProject(project);
+                  }}
                 >
                   <Icon name="project" size={14} />
                   <span>

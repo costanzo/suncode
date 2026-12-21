@@ -1,8 +1,17 @@
 import { useState } from "react";
 import { UbuntuWindowControls } from "../../../../platforms/desktop/components/titlebar/index.js";
+import { getRecentPreviewProjects, usePreviewProject } from "../../desktopPreview.js";
 import { WorkspaceWindow } from "./WorkspaceShell.jsx";
 
 export function WorkspaceTitlebarSpecimen() {
+  const project = usePreviewProject();
+  const projects = getRecentPreviewProjects().map((item) => ({
+    ...item,
+    current: item.id === project.id,
+  }));
+  // Recent menu order changes on every switch. Keep the window owners in
+  // stable order so their image and draft cleanup runs only on disposal.
+  const windows = [...projects].sort((a, b) => a.id.localeCompare(b.id));
   const [platform, setPlatform] = useState("ubuntu");
   const [maximized, setMaximized] = useState(false);
   const [isActive, setIsActive] = useState(true);
@@ -63,7 +72,7 @@ export function WorkspaceTitlebarSpecimen() {
               <select value={size} onChange={(event) => setSize(event.target.value)}>
                 <option value="default">Available width</option>
                 <option value="1440">Default · 1440 DIP</option>
-                <option value="1100">Review hidden · 1100 DIP</option>
+                <option value="1100">Review overlay · 1100 DIP</option>
                 <option value="860">Navigation hidden · 860 DIP</option>
                 <option value="minimum">Minimum · 620 DIP</option>
               </select>
@@ -76,18 +85,24 @@ export function WorkspaceTitlebarSpecimen() {
           style={ubuntu && Number(size) ? { width: Number(size) } : undefined}
           className={`ubuntu-workspace-preview ${ubuntu && size === "minimum" ? "is-minimum" : ""}`}
         >
-          <WorkspaceWindow
-            key={platform}
-            titlebarPlatform={platform}
-            browserUseEnabled={browserUseEnabled}
-            windowMaximized={maximized}
-            windowActive={isActive}
-            onWindowMaximize={() => setMaximized((value) => !value)}
-            onWindowMinimize={() => setFeedback("Minimize requested in the preview.")}
-            onWindowClose={() => setFeedback("Close requested in the preview.")}
-            onTitlebarCommand={(label) => setFeedback(`${label} selected in the preview.`)}
-            initialDrawer={ubuntu ? null : "tools"}
-          />
+          {windows.map((item) => (
+            <WorkspaceWindow
+              key={item.id}
+              hidden={!item.current}
+              newProject={item.isNew}
+              projectSwitcherProjects={projects}
+              interactiveProjects
+              titlebarPlatform={platform}
+              browserUseEnabled={browserUseEnabled}
+              windowMaximized={maximized}
+              windowActive={isActive}
+              onWindowMaximize={() => setMaximized((value) => !value)}
+              onWindowMinimize={() => setFeedback("Minimize requested in the preview.")}
+              onWindowClose={() => setFeedback("Close requested in the preview.")}
+              onTitlebarCommand={(label) => setFeedback(`${label} selected in the preview.`)}
+              initialDrawer={ubuntu ? null : "tools"}
+            />
+          ))}
         </div>
       </div>
       {ubuntu && (

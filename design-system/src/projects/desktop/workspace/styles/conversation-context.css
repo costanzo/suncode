@@ -5,23 +5,17 @@
   border-radius: 50%;
 }
 
-.workspace-review-heading i,
-.workspace-process-card i {
-  width: 7px;
-  height: 7px;
+.workspace-review-heading i {
+  width: var(--workspace-status-dot);
+  height: var(--workspace-status-dot);
   border-radius: 50%;
-}
-
-.workspace-process-card i {
-  background: var(--accent);
-  animation: workspace-status-pulse 1.4s ease-in-out infinite;
 }
 
 .workspace-context-usage {
   display: grid;
   gap: 7px;
   padding: 9px 10px 10px;
-  background: var(--surface-raised);
+  background: transparent;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
 }
@@ -58,16 +52,14 @@
 }
 
 .workspace-context-usage-toggle small {
-  color: var(--text-muted);
-  font: 9px var(--font-mono);
-  letter-spacing: 0.06em;
+  color: var(--text-secondary);
+  font-size: var(--conversation-queue-size);
 }
 
 .workspace-context-usage-toggle strong,
 .workspace-context-usage-toggle b {
   color: var(--text-secondary);
-  font: 10px var(--font-mono);
-  font-weight: 600;
+  font: var(--conversation-caption-size) var(--font-mono);
   white-space: nowrap;
 }
 
@@ -123,7 +115,7 @@
 .workspace-context-usage-details dt,
 .workspace-context-usage-details dd {
   color: var(--text-muted);
-  font: 9px var(--font-mono);
+  font: var(--conversation-caption-size) var(--font-mono);
 }
 
 .workspace-context-usage-details dd {
@@ -155,11 +147,10 @@
   background: var(--danger);
 }
 
-.workspace-context-usage.is-unknown {
-  border-color: var(--border-strong);
+.workspace-context-usage.is-unknown .workspace-context-usage-toggle b {
+  color: var(--text-muted);
 }
 
-.workspace-process-card,
 .workspace-todo-card {
   display: grid;
   gap: 7px;
@@ -169,38 +160,22 @@
   border-radius: var(--radius-sm);
 }
 
-.workspace-process-card > div {
+.workspace-process-card {
   display: grid;
-  grid-template-columns: 7px 1fr auto;
-  gap: 7px;
-  align-items: center;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1);
 }
 
 .workspace-process-card strong {
-  font-size: 11px;
+  color: var(--text);
+  font-size: var(--conversation-queue-size);
+  font-weight: 600;
 }
 
-.workspace-process-card small {
-  color: var(--accent);
-  font-size: 9px;
-}
-
-.workspace-process-card code,
 .workspace-process-card > span {
-  overflow: hidden;
-  color: var(--text-muted);
-  font: 9px var(--font-mono);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.workspace-process-card > span:last-child {
-  display: -webkit-box;
   color: var(--text-secondary);
-  white-space: normal;
+  font: var(--conversation-caption-size) var(--font-mono);
   overflow-wrap: anywhere;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
 }
 
 .workspace-conversation-empty .ds-icon,

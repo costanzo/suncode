@@ -194,7 +194,8 @@ export function DiffReviewerPage() {
           </li>
           <li>
             Both versions share row alignment and vertical scrolling. Unchanged ranges expand and
-            collapse together. Long lines scroll horizontally.
+            collapse together. Copying a selection across folded lines includes their source text
+            and excludes line numbers and fold labels. Long lines scroll horizontally.
           </li>
           <li>
             Refresh retains the selected file and expanded folders where possible. Closing the

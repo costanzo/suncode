@@ -1,3 +1,4 @@
+import { usePreviewCredentials } from "../../desktopPreview.js";
 import { useState } from "react";
 import { composerModel, modelSelection, workspaceModelGroups } from "../data/conversation.js";
 import { Icon } from "../../../../shared/Icon.jsx";
@@ -25,6 +26,7 @@ export function NativeMenuSpecimen({
   const [localSelection, setLocalSelection] = useState(() => modelSelection());
   const { model, effort } = selection ?? localSelection;
   const changeSelection = onSelectionChange ?? setLocalSelection;
+  usePreviewCredentials();
   const { configured, efforts } = composerModel(model);
   const [feedback, setFeedback] = useState("");
   const mac = platform === "macOS";

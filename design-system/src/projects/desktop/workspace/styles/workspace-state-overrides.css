@@ -13,7 +13,9 @@
 
 .workspace-scope button.is-selected {
   color: var(--text);
-  background: var(--surface-active);
+  background: var(--surface);
+  border-color: var(--border-strong);
+  font-weight: 600;
 }
 
 .workspace-diff-line.diff-hunk {

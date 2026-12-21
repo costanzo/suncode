@@ -34,6 +34,8 @@ The C# client owns an application-wide coordinator, so closing Settings preserve
 
 Open `#/projects/desktop/settings/provider-credentials` for system-store-only API key settings. The review toolbar selects macOS, Windows, or Linux wording and normal, locked, denied, unavailable, missing-entry, saving, save-failed, or remove-failed states. Retry returns the fixture to Normal.
 
-DeepSeek and OpenAI demonstrate saved system-store keys. Zhipu demonstrates an empty provider. Save, Cancel, replacement, and confirmed removal follow the production Rust SDK and Avalonia interaction. The form shows the platform store without a storage selector. Only masks leave `ProviderCredential.jsx`, and fixture changes survive in-page provider navigation. Secret values remain unpersisted component state. `styles/provider-credentials.css` owns the styles.
+DeepSeek and OpenAI demonstrate saved system-store keys. Zhipu demonstrates an empty provider. Save, Cancel, replacement, and confirmed removal follow the production Rust SDK and Avalonia interaction. The form shows the platform store without a storage selector. Only masks leave `ProviderCredential.jsx`. The shared desktop preview keeps masks and the default model in memory until the tab reloads. Use a sample key when reviewing the form. `styles/provider-credentials.css` owns the styles.
+
+To review first-time setup, choose a model marked API key needed in Defaults or in the composer. Configure API key opens that provider. Done returns to the originating page. Opening Settings from ProjectHub leaves the project tool-call limit disabled. Opening a sample folder in ProjectHub starts a project with no sessions.
 
 The new system has no plaintext-key migration flow. Linux requires a running, unlocked Secret Service in the user session. Real OS authorization and installed-platform behavior require release verification.

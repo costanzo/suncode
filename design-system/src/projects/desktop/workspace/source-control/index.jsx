@@ -34,13 +34,13 @@ const sourceControlGuides = {
       ],
       style: [
         "The drawer uses a 36px toolbar and a file list between 230px and 260px wide.",
-        "The scope selector is visible when the drawer is at least 980px wide.",
+        "Below 980px the selected range stays visible in a compact dropdown.",
         "Diff rows are 22px high with 34px old/new line-number columns.",
         "Added, deleted, and modified markers use success, danger, and warning tones.",
       ],
       logic: [
-        "The list is derived from the current repository snapshot.",
-        "Filtering changes the selected file and diff without changing the repository.",
+        "Each file’s line counts and the copied patch use the selected Git range. The footer shows repository totals.",
+        "Filter by any part of the full path. Hover a short path to see its complete location.",
         "Turn Diff reads a separate historical snapshot from the SDK.",
       ],
     },

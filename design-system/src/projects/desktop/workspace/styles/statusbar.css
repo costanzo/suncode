@@ -6,7 +6,7 @@
   min-height: var(--workspace-footer-height);
   padding: 0 var(--space-3);
   color: var(--text-muted);
-  font: 9px/1 var(--font-mono);
+  font: var(--workspace-footer-font)/1 var(--font-mono);
 }
 
 .workspace-statusbar > div {
@@ -37,7 +37,7 @@
 
 .workspace-waiting-session-status > code {
   color: var(--warning);
-  font: 9px/1 var(--font-mono);
+  font: var(--workspace-footer-font)/1 var(--font-mono);
 }
 
 .workspace-window.is-compact-window .workspace-mcp-status {
@@ -53,7 +53,7 @@
 
 .workspace-running-session-status code {
   color: var(--text-secondary);
-  font: 9px/1 var(--font-mono);
+  font: var(--workspace-footer-font)/1 var(--font-mono);
 }
 
 .workspace-mcp-specimen-footer.workspace-running-session-specimen {
@@ -132,7 +132,7 @@
 .workspace-remote-server-status > code,
 .workspace-mcp-status-label {
   color: var(--text-secondary);
-  font: 9px/1 var(--font-mono);
+  font: var(--workspace-footer-font)/1 var(--font-mono);
 }
 
 .workspace-mcp-progress {
@@ -162,7 +162,7 @@
 
 .workspace-mcp-specimen-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 246px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
   gap: 12px;
 }
 
@@ -208,7 +208,7 @@
 .workspace-mcp-specimen-footer code {
   overflow: hidden;
   color: var(--text-secondary);
-  font: 9px/1 var(--font-mono);
+  font: var(--workspace-footer-font)/1 var(--font-mono);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -219,17 +219,31 @@
 
 .workspace-remote-server-empty {
   color: var(--text-muted);
-  font: 9px/1 var(--font-mono);
+  font: var(--workspace-footer-font)/1 var(--font-mono);
 }
 
 .workspace-provider-traffic-specimen > span {
   color: var(--text-secondary);
-  font: 9px/1 var(--font-mono);
+  font: var(--workspace-footer-font)/1 var(--font-mono);
   white-space: nowrap;
 }
 
 .workspace-provider-traffic-zero {
   color: var(--text-muted);
-  font: 9px/1 var(--font-mono);
+  font: var(--workspace-footer-font)/1 var(--font-mono);
   white-space: nowrap;
+}
+
+.workspace-footer-review {
+  flex-shrink: 0;
+  height: 100%;
+  padding: 0 var(--space-2);
+  color: var(--text);
+  font: 500 11px/1 var(--font-ui);
+  border: 0;
+  background: transparent;
+}
+
+.workspace-footer-review:is(:hover, :focus-visible) {
+  background: var(--surface-hover);
 }

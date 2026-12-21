@@ -41,11 +41,34 @@ function ChangedText({ text, other }) {
   );
 }
 
+// Only intervene in a single pane. Cloning the range preserves partial first and last lines.
+export function copyDiffSelection(event, file) {
+  const selection = window.getSelection();
+  if (!event.clipboardData || !selection || selection.isCollapsed || selection.rangeCount !== 1)
+    return;
+  const range = selection.getRangeAt(0);
+  const pane = event.currentTarget;
+  if (!pane.contains(range.startContainer) || !pane.contains(range.endContainer)) return;
+  const fragment = range.cloneContents();
+  const decorations = fragment.querySelectorAll("[data-decoration]");
+  if (!decorations.length) return;
+
+  for (const element of decorations) {
+    // Context rows are identical on both sides. Other decorations are gutters or fold controls.
+    const context = file.blocks[element.dataset.foldIndex];
+    element.textContent = context
+      ? context.rows.map(({ before }) => before.text + "\n").join("")
+      : "";
+  }
+  event.clipboardData.setData("text/plain", fragment.textContent);
+  event.preventDefault();
+}
+
 export function DiffDocument({ file, side, expanded, activeChange, onToggleContext }) {
   const otherSide = side === "before" ? "after" : "before";
   return (
     <div className="diff-reviewer-lines">
-      {file.blocks.map((block) => {
+      {file.blocks.map((block, blockIndex) => {
         const foldable = block.kind === "context" && block.rows.length > 3;
         const isExpanded = expanded.has(block.id);
         return (
@@ -59,6 +82,7 @@ export function DiffDocument({ file, side, expanded, activeChange, onToggleConte
                 type="button"
                 className="diff-reviewer-fold"
                 data-decoration="true"
+                data-fold-index={isExpanded ? undefined : blockIndex}
                 aria-expanded={isExpanded}
                 onClick={() => onToggleContext(block.id)}
               >

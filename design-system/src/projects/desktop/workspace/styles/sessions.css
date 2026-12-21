@@ -9,6 +9,7 @@
 .workspace-session-list {
   position: relative;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
   padding: 0 16px 12px;
 }
@@ -106,16 +107,13 @@
   padding-top: 0;
 }
 
-.workspace-session-archived-label {
-  justify-self: center;
-  color: var(--text-muted);
-  font: 9px var(--font-mono);
-  white-space: nowrap;
+.workspace-archived-list .workspace-session-wrap {
+  grid-template-columns: minmax(0, 1fr) 28px;
 }
 
-.workspace-archived-menu {
-  top: 40px;
-  width: 142px;
+.workspace-session-menu.workspace-archived-menu {
+  width: max-content;
+  max-width: 100%;
 }
 
 .workspace-session-menu button.is-danger {
@@ -206,10 +204,23 @@
   border-radius: var(--radius-sm);
 }
 
+.workspace-session-wrap.is-pinned + .workspace-session-wrap:not(.is-pinned) {
+  margin-top: var(--space-2);
+}
+
+.workspace-session-wrap.is-pinned + .workspace-session-wrap:not(.is-pinned)::before {
+  position: absolute;
+  top: calc(-1 * var(--space-2));
+  inset-inline: var(--space-2);
+  content: "";
+  border-top: 1px solid var(--border);
+}
+
 .workspace-session {
   display: grid;
   grid-template-columns: 18px minmax(0, 1fr);
   align-items: center;
+  min-width: 0;
   min-height: 46px;
   padding: 0;
   color: var(--text-secondary);
@@ -274,7 +285,7 @@
   border: 0;
   border-radius: 4px;
   text-align: left;
-  font-size: 10px;
+  font-size: var(--conversation-caption-size);
 }
 
 .workspace-session-menu button:disabled {
@@ -287,7 +298,8 @@
   background: var(--surface-hover);
 }
 
-.workspace-session-pin {
+.workspace-session-pin,
+.workspace-session-pin > span {
   display: grid;
   place-items: center;
   color: var(--accent);
@@ -337,24 +349,23 @@
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
 }
 
-.workspace-session-status.is-approval {
+.workspace-session-status:is(.is-approval, .is-question, .is-failed, .is-stopped) {
+  display: grid;
+  place-items: center;
+  width: var(--space-4);
+  height: var(--space-4);
   color: var(--warning);
-  background: var(--warning);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--warning) 14%, transparent);
-  animation-duration: 1.6s;
-}
-
-.workspace-session-status.is-question {
-  color: var(--success);
-  background: var(--success);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 22%, transparent);
-  animation-duration: 1.8s;
+  background: transparent;
+  box-shadow: none;
+  animation: none;
 }
 
 .workspace-session-status.is-failed {
   color: var(--danger);
-  background: var(--danger);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 18%, transparent);
+}
+
+.workspace-session-status.is-stopped {
+  color: var(--text-muted);
 }
 
 .workspace-session-status.is-idle {

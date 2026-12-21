@@ -10,6 +10,7 @@ const guides = {
       actions: [
         "Expand a turn to inspect its tool calls.",
         "Select the running call to follow output.",
+        "Copy the selected call to share its request, visible output, result and any error.",
         "Use the inline conversation call to return here.",
       ],
       style: [
@@ -20,7 +21,8 @@ const guides = {
       logic: [
         "The active turn is expanded and the active tool is selected by default.",
         "Live output is best-effort and remains visibly distinct from the terminal result.",
-        "Selection is presentation state and does not change the canonical session.",
+        "Collapsing and reopening the turn preserves the selected call.",
+        "The copy action reports success or failure beside the button.",
       ],
     },
   },
@@ -57,7 +59,7 @@ const guides = {
       ],
       logic: [
         "A session can exist without any tool calls.",
-        "The panel is not an error state.",
+        "Copy is disabled until a tool call is selected.",
         "The first admitted tool call creates the first turn row.",
       ],
     },

@@ -17,7 +17,13 @@ function QueuedMessage({ queued, position, canSteer, onSteer, onEdit, onRemove }
         <p id={textId} className={`workspace-queue-text ${expanded ? "is-expanded" : ""}`}>
           {longText && !expanded ? `${text.slice(0, 140).trimEnd()}...` : text}
         </p>
-        <small>{steering ? "Steering · Next model request" : "Follow-up · After this turn"}</small>
+        <small>
+          {steering
+            ? "Steering · Next model request"
+            : canSteer
+              ? "Follow-up · After this turn"
+              : "Follow-up · Pending"}
+        </small>
         {longText && (
           <button
             type="button"
@@ -78,7 +84,6 @@ function QueuedMessage({ queued, position, canSteer, onSteer, onEdit, onRemove }
 
 export function QueuedInputs({
   messages,
-  onUndo,
   onEdit,
   onRemove,
   canSteer,
@@ -94,14 +99,9 @@ export function QueuedInputs({
       <header>
         <span>
           <Icon name="message" size={12} /> <strong>Up next</strong> {messages.length}
-          <small>After this turn</small>
+          <small>{canSteer ? "After this turn" : "Pending"}</small>
         </span>
         <span>
-          {onUndo && (
-            <button type="button" title="Undo remove" onClick={onUndo}>
-              Undo
-            </button>
-          )}
           <button
             ref={toggleButtonRef}
             type="button"

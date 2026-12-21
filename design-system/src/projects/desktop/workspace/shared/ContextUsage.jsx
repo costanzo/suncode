@@ -33,7 +33,7 @@ export function ContextUsage({ limit, input, output, cached }) {
         onClick={() => setExpanded((open) => !open)}
       >
         <span>
-          <small>CONTEXT WINDOW</small>
+          <small>Context window</small>
           <strong title={valueLabel}>{valueLabel}</strong>
         </span>
         <b>{percentage === null ? "--" : `${Math.round(percentage)}%`}</b>

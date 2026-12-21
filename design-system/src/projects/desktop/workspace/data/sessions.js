@@ -29,6 +29,15 @@ export const primarySessions = [
     changes: [],
     todos: [],
   },
+  {
+    id: "responsive-layout-question",
+    title: "Narrow window layout",
+    time: "Aug 24",
+    status: "question",
+    changes: [],
+    todos: [],
+    hasHistory: false,
+  },
 ];
 
 export const archivedSessions = [

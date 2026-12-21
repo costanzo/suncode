@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { NativeWindowFrame } from "../../../../platforms/desktop/components/titlebar/index.js";
 import { Icon } from "../../../../shared/Icon.jsx";
 import { ChangedFileTree } from "./ChangedFileTree.jsx";
-import { DiffDocument } from "./DiffDocument.jsx";
+import { copyDiffSelection, DiffDocument } from "./DiffDocument.jsx";
 import { completedTurnId, repositoryBranch, turnFiles } from "../data/review.js";
 import { comparisonsByRange, comparisonSides, deepComparisons, gitScopes } from "./data.js";
 
@@ -260,7 +260,7 @@ export function DiffReviewerWindow({
           <section className="diff-reviewer-detail" aria-label="Selected file comparison">
             <header className="diff-reviewer-file-toolbar">
               <span className="diff-reviewer-path" title={file?.path}>
-                {file?.path}
+                <bdi dir="ltr">{file?.path}</bdi>
               </span>
               {loaded && file && !file.binary && (
                 <span className="diff-reviewer-stats">
@@ -319,6 +319,7 @@ export function DiffReviewerWindow({
                     role="region"
                     aria-label="Old version"
                     tabIndex={0}
+                    onCopy={(event) => copyDiffSelection(event, displayed)}
                     onScroll={(event) => syncScroll(event, afterPane)}
                   >
                     <DiffDocument
@@ -335,6 +336,7 @@ export function DiffReviewerWindow({
                     role="region"
                     aria-label="New version"
                     tabIndex={0}
+                    onCopy={(event) => copyDiffSelection(event, displayed)}
                     onScroll={(event) => syncScroll(event, beforePane)}
                   >
                     <DiffDocument

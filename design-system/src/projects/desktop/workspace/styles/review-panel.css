@@ -17,13 +17,6 @@
   margin-bottom: -2px;
 }
 
-.workspace-review .workspace-label {
-  display: block;
-  color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 700;
-}
-
 .workspace-review-heading h2 {
   margin: 0;
   color: var(--text);
@@ -33,9 +26,9 @@
 }
 
 .workspace-todo-card > div > span {
-  color: var(--text-muted);
-  font: 9px var(--font-mono);
-  letter-spacing: 0.06em;
+  color: var(--text);
+  font-size: var(--conversation-queue-size);
+  font-weight: 600;
 }
 
 .workspace-review-heading i {
@@ -43,11 +36,18 @@
   background: var(--text-disabled);
 }
 
-.workspace-review-empty {
-  min-height: 150px;
-  padding: 30px 16px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
+.workspace-review .workspace-review-empty {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  justify-items: start;
+  gap: var(--space-2);
+  padding-block: var(--space-2);
+  text-align: left;
+}
+
+.workspace-review .workspace-review-empty span {
+  color: var(--text-secondary);
+  font-size: var(--conversation-queue-size);
 }
 
 .workspace-failure-card {
@@ -59,22 +59,25 @@
   border-radius: var(--radius-sm);
 }
 
-.workspace-failure-card > div:first-child {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  color: var(--danger);
-  font: 9px var(--font-mono);
-  letter-spacing: 0.06em;
+.workspace-denied-card {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
 }
 
-.workspace-failure-card > div:first-child b {
-  padding: 3px 5px;
-  color: var(--danger-surface);
-  background: var(--danger);
-  border-radius: 4px;
-  font-size: 8px;
-  letter-spacing: 0;
+.workspace-denied-card,
+.workspace-failure-explanation {
+  color: var(--text-secondary);
+  font-size: var(--conversation-queue-size);
+  line-height: 1.5;
+}
+
+.workspace-denied-card strong,
+.workspace-failure-explanation strong {
+  color: var(--text);
 }
 
 .workspace-failure-card dl {
@@ -94,19 +97,18 @@
 
 .workspace-failure-card dt {
   color: var(--text-muted);
-  font: 9px var(--font-mono);
+  font: var(--conversation-caption-size) var(--font-mono);
 }
 
 .workspace-failure-card dd {
   margin: 0;
   color: var(--text-secondary);
-  font-size: 9px;
   text-align: right;
 }
 
 .workspace-failure-card dd code {
   color: var(--text-secondary);
-  font: 9px var(--font-mono);
+  font: var(--conversation-caption-size) var(--font-mono);
 }
 
 .workspace-todo-card > div {
@@ -116,25 +118,26 @@
 
 .workspace-todo-card small {
   color: var(--text-muted);
-  font-size: 8px;
+  font-size: var(--conversation-caption-size);
 }
 
 .workspace-todo-card p {
   display: grid;
-  grid-template-columns: 13px minmax(0, 1fr);
-  gap: 6px;
-  align-items: center;
-  min-height: var(--space-4);
+  grid-template-columns: var(--space-4) minmax(0, 1fr);
+  gap: var(--space-2);
+  align-items: start;
+  min-height: var(--space-5);
   margin: 0;
   overflow-wrap: anywhere;
   color: var(--text-secondary);
-  font-size: 9px;
+  font-size: var(--conversation-queue-size);
+  line-height: 1.5;
 }
 
 .workspace-todo-marker {
   display: grid;
-  width: 13px;
-  height: 16px;
+  width: var(--space-4);
+  height: var(--space-4);
   place-items: center;
   transform: translateY(var(--todo-marker-offset-y));
 }
@@ -154,11 +157,12 @@
 }
 
 .workspace-failure-summary strong {
-  font-size: 11px;
+  font-size: var(--conversation-queue-size);
 }
 .workspace-failure-summary > span {
   color: var(--text-secondary);
-  font-size: 10px;
+  font-size: var(--conversation-queue-size);
+  line-height: 1.5;
   overflow-wrap: anywhere;
 }
 .workspace-failure-summary .workspace-failure-reason {
@@ -167,6 +171,7 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
   font-family: var(--font-mono);
+  font-size: var(--conversation-caption-size);
 }
 .workspace-failure-summary .workspace-failure-link {
   display: flex;

@@ -142,6 +142,7 @@ export function ProviderPanel({
   onEndpointChange,
   credential,
   onCredentialChange,
+  focusCredential,
   platform = "macos",
   issue = "none",
   onRetry,
@@ -149,9 +150,7 @@ export function ProviderPanel({
   const provider = providerCatalog[providerId];
   const [draftEndpoint, setDraftEndpoint] = useState(endpoint);
   const configured = Boolean(credential.mask);
-  const usable =
-    configured &&
-    !["locked", "denied", "unavailable", "missing"].includes(issue);
+  const usable = configured && !["locked", "denied", "unavailable", "missing"].includes(issue);
   const saveEndpoint = () => {
     const normalized = draftEndpoint.trim().replace(/\/+$/, "");
     onEndpointChange(normalized);
@@ -201,6 +200,7 @@ export function ProviderPanel({
         provider={provider}
         credential={credential}
         onChange={onCredentialChange}
+        autoFocus={focusCredential}
         platform={platform}
         issue={issue}
         onRetry={onRetry}

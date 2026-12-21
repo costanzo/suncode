@@ -24,14 +24,14 @@
 
 .workspace-change-list > button {
   display: grid;
-  grid-template-columns: 18px minmax(0, 1fr) auto;
-  gap: 8px;
+  grid-template-columns: var(--space-3) minmax(0, 1fr) auto;
+  gap: var(--space-1);
   align-items: center;
   width: calc(100% - 8px);
   height: 30px;
   min-height: 30px;
   margin: 1px 4px;
-  padding: 1px 8px;
+  padding: 1px var(--space-1);
   color: var(--text-secondary);
   background: transparent;
   border: 1px solid transparent;
@@ -44,7 +44,7 @@
   background: var(--surface-hover);
 }
 
-.workspace-change-list > button b {
+.workspace-change-list > button > b {
   font: 700 12px var(--font-mono);
 }
 
@@ -72,10 +72,36 @@
   font: 10px var(--font-mono);
 }
 
-.workspace-change-list > button > small {
+.workspace-change-list > button code,
+.workspace-diff-heading code {
+  direction: rtl;
+  text-align: left;
+}
+
+.workspace-diff-stats {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
   color: var(--text-secondary);
-  font: 10px var(--font-mono);
+  font: var(--diff-reviewer-caption-size) var(--font-mono);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.workspace-diff-stats b {
+  color: var(--copy-success);
+  font-weight: 500;
+}
+
+.workspace-diff-stats i {
+  color: var(--danger);
+  font-style: normal;
+}
+
+.workspace-diff-heading .workspace-diff-stats {
+  gap: var(--space-2);
+  margin-left: var(--space-2);
 }
 
 .workspace-change-list > .workspace-drawer-label {
@@ -93,20 +119,13 @@
 }
 
 .workspace-git .workspace-change-status.is-added,
-.workspace-change-status.is-untracked,
-.workspace-git .workspace-diff-heading b {
-  color: var(--success);
+.workspace-change-status.is-untracked {
+  color: var(--copy-success);
 }
 
 .workspace-git .workspace-diff {
   position: relative;
   min-height: 0;
-}
-
-.workspace-diff-heading span {
-  display: flex;
-  gap: 10px;
-  margin-left: 10px;
 }
 
 .workspace-diff-line > span {
@@ -138,8 +157,6 @@
 }
 
 .workspace-git.workspace-turn-diff > header {
-  display: flex;
-  gap: var(--space-2);
   min-width: 0;
 }
 

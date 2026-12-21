@@ -34,7 +34,15 @@ function maskKey(value) {
 }
 
 // Review-only state. Secret values stay in this component and are never persisted.
-export function ProviderCredential({ provider, credential, onChange, platform, issue, onRetry }) {
+export function ProviderCredential({
+  provider,
+  credential,
+  onChange,
+  platform,
+  issue,
+  onRetry,
+  autoFocus,
+}) {
   const [draft, setDraft] = useState("");
   const [confirmRemoval, setConfirmRemoval] = useState(false);
   const [message, setMessage] = useState("");
@@ -124,6 +132,7 @@ export function ProviderCredential({ provider, credential, onChange, platform, i
         <input
           className="field settings-key mono"
           type="password"
+          autoFocus={autoFocus}
           value={draft}
           disabled={busy}
           onChange={(event) => {

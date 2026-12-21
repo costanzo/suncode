@@ -7,7 +7,14 @@ import { UbuntuWindowControls } from "../../../../platforms/desktop/components/t
 import { DialogWindowConfirmation } from "../../dialog-window/index.jsx";
 import { IconButton } from "../shared/IconButton.jsx";
 import { WorkspaceFooter } from "./WorkspaceFooter.jsx";
-import { resolveApproval, sessionPresentation, workspaceLayout } from "./workspacePresentation.js";
+import { WorkspaceLayer } from "./WorkspaceLayer.jsx";
+import {
+  resolveApproval,
+  sessionPresentation,
+  workspaceLayout,
+  reviewMode,
+  reviewBreakpoint,
+} from "./workspacePresentation.js";
 import { ProjectSwitcher } from "./ProjectSwitcher.jsx";
 import {
   ConversationPanel,
@@ -36,6 +43,7 @@ import {
   isWaiting,
   primarySessions as sessions,
 } from "../data/sessions.js";
+import { openDesktopSettings, useDefaultModel } from "../../desktopPreview.js";
 import { modelSelection } from "../data/conversation.js";
 import { completedTurnId } from "../data/review.js";
 import { editorDocuments } from "../data/editor.js";
@@ -157,7 +165,7 @@ export function ContentSwitcher({
         onClick={() => setOpen((value) => !value)}
       >
         <Icon name={iconForKind(currentItem.kind)} size={13} />
-        <strong>{currentItem.title}</strong>
+        <strong title={currentItem.title}>{currentItem.title}</strong>
         <Icon name="chevron-right" size={11} className="content-switcher-chevron" />
       </button>
       {open && (
@@ -206,12 +214,47 @@ export function ContentSwitcher({
   );
 }
 
+// Each project owns its conversations even when another project is in front.
+// Only mount menus, dialogs and keyboard handlers for the visible window.
 export function WorkspaceWindow({
+  hidden = false,
+  newProject = false,
+  initialSession = newProject ? null : sessions[0],
+  ...props
+}) {
+  const sessionList = useSessionList(newProject ? [] : undefined, newProject ? [] : undefined);
+  const conversationSessions = useConversationSessions();
+  const [activeSessionId, setActiveSessionId] = useState(initialSession?.id);
+  if (hidden) return null;
+  const current = [...sessionList.items, ...sessionList.archivedItems].find(
+    (item) => item.id === activeSessionId,
+  );
+  return (
+    <ProjectWindowContent
+      {...props}
+      key={props.titlebarPlatform}
+      newProject={newProject}
+      sessionList={sessionList}
+      conversationSessions={conversationSessions}
+      initialSession={current}
+      activeSessionId={activeSessionId}
+      setActiveSessionId={setActiveSessionId}
+    />
+  );
+}
+
+function ProjectWindowContent({
   projectSwitcherProjects = workspaceRecentProjects,
   gitAvailable = true,
   browserUseEnabled = true,
   initialDrawer = "tools",
-  initialSession = sessions[0],
+  interactiveProjects = false,
+  newProject,
+  initialSession,
+  sessionList,
+  conversationSessions,
+  activeSessionId,
+  setActiveSessionId,
   titlebarPlatform = "macos",
   windowMaximized = false,
   windowActive = true,
@@ -231,14 +274,16 @@ export function WorkspaceWindow({
   const [width, setWidth] = useState(1440);
   useLayoutEffect(() => {
     const element = windowRef.current;
-    const measure = () => setWidth(element.getBoundingClientRect().width);
+    const measure = () => {
+      const next = element.getBoundingClientRect().width;
+      if (next) setWidth(next);
+    };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
-  const sessionList = useSessionList();
-  const conversationSessions = useConversationSessions();
+  const defaultModel = useDefaultModel();
   const [turnDiff, setTurnDiff] = useState({ version: 0, path: null });
   const [navigation, setNavigation] = useState("sessions");
   const [activeFile, setActiveFile] = useState(null);
@@ -246,13 +291,15 @@ export function WorkspaceWindow({
   const previewReviewer = conversationExample
     ? () => onTitlebarCommand?.("Open Diff Reviewer")
     : undefined;
-  const [activeSessionId, setActiveSessionId] = useState(initialSession.id);
   useEffect(() => () => closeProjectReviewer("turn"), [activeSessionId]);
   useEffect(() => () => closeProjectReviewer("git"), []);
   const [selectedContent, setCurrentContent] = useState(() =>
-    contentItemForSession(initialSession),
+    initialSession
+      ? contentItemForSession(initialSession)
+      : { id: "empty", kind: "session", title: "No session selected" },
   );
-  const [recentContent, setRecentContent] = useState(initialRecentContent);
+  const [recentContent, setRecentContent] = useState(newProject ? [] : initialRecentContent);
+  const [layer, setLayer] = useState(null);
   const [rightRegion, setRightRegion] = useState("review");
   const [traceFocusVersion, setTraceFocusVersion] = useState(0);
   const [toolFocusRequest, setToolFocusRequest] = useState(null);
@@ -267,12 +314,33 @@ export function WorkspaceWindow({
     }
   }, [browserUseEnabled]);
   // The website walkthrough supplies scripted states and has its own responsive frame.
-  const effective = workspaceLayout(
-    conversationExample ? 1440 : width,
-    navigation,
-    rightRegion,
-    drawer,
-  );
+  const availableWidth = conversationExample ? 1440 : width;
+  const effective = workspaceLayout(availableWidth, navigation, rightRegion, drawer);
+  const review = reviewMode(availableWidth, rightRegion, layer === "review");
+  const compactDrawer = !effective.gutters && layer === "drawer";
+  const visibleDrawer = compactDrawer ? drawer : effective.drawer;
+  useEffect(() => {
+    if (
+      (layer === "review" && availableWidth > reviewBreakpoint) ||
+      (layer === "drawer" && effective.gutters)
+    )
+      setLayer(null);
+  }, [availableWidth, effective.gutters, layer]);
+  const openDrawer = (next) => {
+    setLayer(!effective.gutters && next ? "drawer" : null);
+    setDrawer(next);
+  };
+  const showReview = (toggle = false) => {
+    if (availableWidth <= reviewBreakpoint) {
+      setLayer("review");
+    } else {
+      setRightRegion(toggle && rightRegion === "review" ? null : "review");
+    }
+  };
+  const showTool = (turnId, toolIndex) => {
+    setToolFocusRequest({ turnId, toolIndex });
+    openDrawer("tools");
+  };
   const allSessions = [...sessionList.items, ...sessionList.archivedItems];
   const activePrimarySession = allSessions.find((session) => session.id === activeSessionId);
   const presentation = sessionPresentation(activePrimarySession);
@@ -300,6 +368,7 @@ export function WorkspaceWindow({
     }
     updateActiveSession({
       status: active ? "running" : "idle",
+      stopped: !active,
       ...(active && { hasHistory: false, usage: null }),
       empty: false,
       failureCode: undefined,
@@ -308,7 +377,7 @@ export function WorkspaceWindow({
   const openTurnDiff = (path = null) => {
     if (path || drawer !== "turn-diff")
       setTurnDiff((previous) => ({ version: previous.version + 1, path }));
-    setDrawer("turn-diff");
+    openDrawer("turn-diff");
   };
   const focusInWindow = (selector) => {
     requestAnimationFrame(() => {
@@ -320,7 +389,7 @@ export function WorkspaceWindow({
   const visibleChildSessions = childSessions.filter(
     (child) => child.parentSessionId === activePrimarySession?.id,
   );
-  const toggleDrawer = (next) => setDrawer((current) => (current === next ? null : next));
+  const toggleDrawer = (next) => openDrawer(visibleDrawer === next ? null : next);
   const selectContent = (item) => {
     setCurrentContent(item);
     setActiveFile(item.kind === "file" ? item.file : null);
@@ -328,6 +397,7 @@ export function WorkspaceWindow({
     const nextSession =
       item.kind === "child-session" ? item.child.parentSessionId : item.session?.id;
     if (item.kind !== "file" && nextSession !== activeSessionId) {
+      setLayer(null);
       setActiveSessionId(nextSession);
       setToolFocusRequest(null);
       if (drawer === "turn-diff") setDrawer(null);
@@ -351,6 +421,51 @@ export function WorkspaceWindow({
     if (sessionList.items.length) selectSession(sessionList.items[0]);
     else selectContent({ id: "empty", kind: "session", title: "No session selected" });
   };
+  const closeDrawer = () => openDrawer(null);
+  const drawerContent = (
+    <>
+      {gitAvailable && visibleDrawer === "git" && (
+        <SourceControlPanel
+          clean={newProject}
+          onOpenReviewer={previewReviewer}
+          onClose={closeDrawer}
+        />
+      )}
+      {visibleDrawer === "turn-diff" && (
+        <TurnDiffPanel
+          key={turnDiff.version}
+          turnId={completedTurnId}
+          onOpenReviewer={previewReviewer}
+          path={turnDiff.path}
+          onClose={closeDrawer}
+        />
+      )}
+      {visibleDrawer === "trace" && (
+        <ProviderTracePanel
+          key={`trace-${activeSessionId}-${traceFocusVersion}`}
+          state={
+            !activePrimarySession || activePrimarySession.hasHistory === false
+              ? "no-turns"
+              : activePrimarySession.failureCode === "authorization_denied"
+                ? "missing"
+                : activeReview === "failed"
+                  ? "failed"
+                  : "expanded"
+          }
+          onClose={closeDrawer}
+        />
+      )}
+      {visibleDrawer === "tools" && (
+        <ToolActivityPanel
+          key={`tools-${activeSessionId}-${presentation.tools}`}
+          state={presentation.tools}
+          onClose={closeDrawer}
+          focusRequest={toolFocusRequest}
+        />
+      )}
+      {visibleDrawer === "terminal" && <TerminalPanel onClose={closeDrawer} />}
+    </>
+  );
   const renderWindow = (titlebar, keyboardHandlers = {}) => (
     <div
       ref={windowRef}
@@ -406,13 +521,24 @@ export function WorkspaceWindow({
           </aside>
         )}
         <div className="workspace-main-stack">
+          {availableWidth <= reviewBreakpoint && isWaiting(activePrimarySession ?? {}) && (
+            <button type="button" className="workspace-pending" onClick={() => showReview()}>
+              <Icon name="message" size={14} />
+              <strong>
+                {activeReview === "question" ? "Answer required" : "Approval required"}
+              </strong>
+              <span>{activePrimarySession.title}</span>
+              <b>Review</b>
+              <Icon name="chevron-right" size={12} />
+            </button>
+          )}
           <div className={`workspace-main-row ${rightRegion === "preview" ? "is-preview" : ""}`}>
             <SessionPanel
               ref={sessionCommands}
               compact
               dialogsOnly={effective.navigation !== "sessions"}
               sessionList={sessionList}
-              selectedModel={activePrimarySession?.model}
+              selectedModel={activePrimarySession ? selection.model : defaultModel}
               selectedSessionId={activeSessionId}
               onArchiveRequest={setArchiveRequest}
               onSelectSession={selectSession}
@@ -438,19 +564,17 @@ export function WorkspaceWindow({
                 key={`conversation-${activeSessionId}-${Boolean(activePrimarySession?.archived)}`}
                 sessionId={activeSessionId}
                 sessions={conversationSessions}
+                onNewSession={() => sessionCommands.current?.create()}
                 selection={selection}
                 onSelectionChange={changeSelection}
                 example={conversationExample}
                 state={conversationState ?? presentation.conversation}
                 onTurnActiveChange={conversationState ? undefined : changeTurn}
                 onViewChanges={() => openTurnDiff()}
-                onOpenToolActivity={(turnId, toolIndex) => {
-                  setToolFocusRequest({ turnId, toolIndex });
-                  setDrawer("tools");
-                }}
+                onOpenToolActivity={showTool}
               />
             )}
-            {effective.rightRegion === "review" && (
+            <WorkspaceLayer mode={review} name="Review" onClose={() => setLayer(null)}>
               <ReviewPanel
                 compact
                 key={`review-${activeSessionId}`}
@@ -465,9 +589,10 @@ export function WorkspaceWindow({
                 onDisableFullControl={() => updateActiveSession({ fullControl: false })}
                 onQuestionResolved={() => updateActiveSession({ status: "running" })}
                 onViewChanges={openTurnDiff}
+                onInspectDeniedTool={() => showTool(completedTurnId, 0)}
                 onInspectFailure={() => {
                   setTraceFocusVersion((version) => version + 1);
-                  setDrawer("trace");
+                  openDrawer("trace");
                 }}
                 initialChangesOpen={initialChangesOpen}
                 onApprovalDecision={
@@ -475,7 +600,7 @@ export function WorkspaceWindow({
                   ((decision) => updateActiveSession(resolveApproval(decision)))
                 }
               />
-            )}
+            </WorkspaceLayer>
             {effective.rightRegion === "children" && (
               <ChildSessionsPanel
                 compact
@@ -487,42 +612,13 @@ export function WorkspaceWindow({
             )}
             {rightRegion === "preview" && browserUseEnabled && <BrowserPreviewPanel />}
           </div>
-          {gitAvailable && effective.drawer === "git" && (
-            <SourceControlPanel onOpenReviewer={previewReviewer} onClose={() => setDrawer(null)} />
+          {compactDrawer ? (
+            <WorkspaceLayer name="Inspector" mode="overlay" onClose={closeDrawer}>
+              {drawerContent}
+            </WorkspaceLayer>
+          ) : (
+            drawerContent
           )}
-          {effective.drawer === "turn-diff" && (
-            <TurnDiffPanel
-              key={turnDiff.version}
-              turnId={completedTurnId}
-              onOpenReviewer={previewReviewer}
-              path={turnDiff.path}
-              onClose={() => setDrawer(null)}
-            />
-          )}
-          {effective.drawer === "trace" && (
-            <ProviderTracePanel
-              key={`trace-${activeSessionId}-${traceFocusVersion}`}
-              state={
-                !activePrimarySession || activePrimarySession.hasHistory === false
-                  ? "no-turns"
-                  : activePrimarySession.failureCode === "authorization_denied"
-                    ? "missing"
-                    : activeReview === "failed"
-                      ? "failed"
-                      : "expanded"
-              }
-              onClose={() => setDrawer(null)}
-            />
-          )}
-          {effective.drawer === "tools" && (
-            <ToolActivityPanel
-              key={`tools-${activeSessionId}-${presentation.tools}`}
-              state={presentation.tools}
-              onClose={() => setDrawer(null)}
-              focusRequest={toolFocusRequest}
-            />
-          )}
-          {effective.drawer === "terminal" && <TerminalPanel onClose={() => setDrawer(null)} />}
         </div>
         {effective.gutters && (
           <aside className="workspace-gutter workspace-gutter-right">
@@ -542,13 +638,11 @@ export function WorkspaceWindow({
             <IconButton
               icon="panel-right"
               label="Show review"
-              active={effective.rightRegion === "review"}
+              active={review !== "hidden"}
               attention={
-                activePrimarySession &&
-                isWaiting(activePrimarySession) &&
-                effective.rightRegion !== "review"
+                activePrimarySession && isWaiting(activePrimarySession) && review === "hidden"
               }
-              onClick={() => setRightRegion(rightRegion === "review" ? null : "review")}
+              onClick={() => showReview(true)}
             />
             <IconButton
               icon="agent"
@@ -564,6 +658,8 @@ export function WorkspaceWindow({
         )}
       </div>
       <WorkspaceFooter
+        newProject={newProject}
+        onOpenReview={!effective.gutters && activePrimarySession ? showReview : undefined}
         sessions={sessionList.items}
         gitAvailable={gitAvailable}
         showDetails={effective.gutters}
@@ -654,8 +750,9 @@ export function WorkspaceWindow({
               "Restore Archived Session…": "restore",
               "Delete Archived Session Permanently…": "delete",
             }[item.label];
-            if (sessionCommand) sessionCommands.current?.[sessionCommand]();
-            else if (item.label === "Focus Conversation") {
+            if (item.label === "Settings…") openDesktopSettings();
+            else if (sessionCommand) sessionCommands.current?.[sessionCommand]();
+            else if (item.label === "Focus Conversation" && activePrimarySession) {
               selectSession(activePrimarySession);
               focusInWindow(".workspace-composer textarea");
             } else if (item.label === "Stop Current Turn") changeTurn(false);
@@ -664,7 +761,7 @@ export function WorkspaceWindow({
               item.label === "Show Pending Question"
             ) {
               selectSession(activePrimarySession);
-              setRightRegion("review");
+              showReview();
               focusInWindow(".workspace-approval-card, .workspace-question-card");
             } else if (destinations[item.label])
               setNavigation((value) =>
@@ -672,6 +769,7 @@ export function WorkspaceWindow({
               );
             else if (item.label === "Project Navigation")
               setNavigation((value) => (value ? null : "sessions"));
+            else if (item.label === "Review") showReview(true);
             else if (regions[item.label])
               setRightRegion((value) =>
                 value === regions[item.label] ? null : regions[item.label],
@@ -682,7 +780,11 @@ export function WorkspaceWindow({
             else if (item.label === "Close Window") onWindowClose?.();
           }}
           projectIdentity={
-            <ProjectSwitcher projects={projectSwitcherProjects} initialOpen={false} />
+            <ProjectSwitcher
+              projects={projectSwitcherProjects}
+              interactive={interactiveProjects}
+              initialOpen={false}
+            />
           }
           currentContent={
             <ContentSwitcher
@@ -697,7 +799,7 @@ export function WorkspaceWindow({
                 icon="settings"
                 label="Open settings"
                 onClick={() => {
-                  window.location.hash = "/projects/desktop/settings";
+                  openDesktopSettings();
                 }}
               />
               <UbuntuWindowControls
@@ -724,7 +826,11 @@ export function WorkspaceWindow({
     renderWindow(
       <div className="workspace-titlebar">
         <TrafficLights />
-        <ProjectSwitcher projects={projectSwitcherProjects} />
+        <ProjectSwitcher
+          projects={projectSwitcherProjects}
+          interactive={interactiveProjects}
+          initialOpen={false}
+        />
         <ContentSwitcher
           currentItem={currentContent}
           items={recentItems}
@@ -735,7 +841,7 @@ export function WorkspaceWindow({
             icon="settings"
             label="Open settings"
             onClick={() => {
-              window.location.hash = "/projects/desktop/settings";
+              openDesktopSettings();
             }}
           />
         </div>

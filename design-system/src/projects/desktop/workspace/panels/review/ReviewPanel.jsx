@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "../../../../../components/universal/button/index.js";
 import { Icon } from "../../../../../shared/Icon.jsx";
 import { singleQuestion } from "../../data/questions.js";
@@ -8,6 +8,7 @@ import {
   currentTurnTodos,
 } from "../../data/review.js";
 import { ContextUsage } from "../../shared/ContextUsage.jsx";
+import { displayChangePath } from "../../shared/changePath.js";
 import { QuestionCard } from "./QuestionCard.jsx";
 
 const sampleModel = "gpt-5.6-sol";
@@ -18,20 +19,21 @@ const headers = {
   idle: ["No active process", "Agent is idle"],
   running: ["1 active process", "Agent running"],
   compacting: ["Compacting context", "Compacting conversation context"],
-  approval: ["Awaiting input", "Waiting for approval"],
-  question: ["Awaiting input", "The agent is waiting for your answer"],
+  approval: ["Awaiting approval", "Waiting for approval"],
+  question: ["Awaiting answer", "Waiting for your answer"],
+  denied: ["Turn stopped", "Approval denied"],
+  cancelled: ["Turn stopped", "Stopped by user"],
   failed: ["Turn stopped", "Turn failed"],
 };
 
-function latestActivity(state, hasData, changes, todos) {
-  if (state === "approval") return "Approval required for bash";
-  if (state === "question") return "Waiting for an answer";
-  if (hasData && changes.length) return "Command output · stdout";
+function latestActivity(hasData, changes, todos) {
+  if (hasData && changes.length) return "Running a shell command";
   if (hasData && todos.length) return "Todo list updated";
   return "No tool activity yet";
 }
 
 function ApprovalCard({ onDecision }) {
+  const scopeId = useId();
   return (
     <div
       className="workspace-approval-card"
@@ -39,13 +41,7 @@ function ApprovalCard({ onDecision }) {
       role="group"
       aria-label="Approval required"
     >
-      <div>
-        <div>
-          <strong>Approval required</strong>
-          <span>Run a shell command</span>
-        </div>
-        <b>REVIEW</b>
-      </div>
+      <strong>Run a shell command</strong>
       <code>vite build</code>
       <div className="workspace-approval-directory">
         <span>Working directory</span>
@@ -59,13 +55,16 @@ function ApprovalCard({ onDecision }) {
           Deny
         </Button>
       </div>
-      <Button
-        size="sm"
-        className="workspace-session-approval"
-        onClick={() => onDecision("allow-session")}
-      >
-        Allow for session
-      </Button>
+      <div className="workspace-session-approval">
+        <p id={scopeId}>
+          Full Control runs this command and lets the agent edit project files, run commands and
+          access the network without asking again in this session. Browser access and computer input
+          still need approval. Turn it off in Review.
+        </p>
+        <Button size="sm" aria-describedby={scopeId} onClick={() => onDecision("allow-session")}>
+          Enable Full Control for session
+        </Button>
+      </div>
     </div>
   );
 }
@@ -84,7 +83,8 @@ function TurnChanges({ changes, running, initialChangesOpen, onViewChanges }) {
         onClick={() => setExpanded((open) => !open)}
       >
         <span className="workspace-turn-changes-summary-title">
-          <strong>CHANGES</strong>
+          <Icon name="chevron-right" size={12} />
+          <strong>Changes</strong>
           <small>
             {changes.length} {changes.length === 1 ? "file" : "files"}
           </small>
@@ -108,7 +108,9 @@ function TurnChanges({ changes, running, initialChangesOpen, onViewChanges }) {
               onClick={() => onViewChanges(change.path)}
             >
               <b className={`workspace-change-status is-${change.kind}`}>{change.status}</b>
-              <code>{change.path}</code>
+              <code>
+                <bdi dir="ltr">{displayChangePath(change.path, changes)}</bdi>
+              </code>
               <small>{change.binary ? "BIN" : `+${change.additions} -${change.deletions}`}</small>
             </button>
           ))}
@@ -118,14 +120,48 @@ function TurnChanges({ changes, running, initialChangesOpen, onViewChanges }) {
   );
 }
 
-function TurnFailure({ failureCode, onInspectFailure, inspectingFailure }) {
+function TurnFailure({
+  failureCode,
+  failureKind,
+  onInspectFailure,
+  onInspectDeniedTool,
+  onInspectFailedTool,
+  inspectingFailure,
+}) {
+  if (failureCode === "authorization_denied") {
+    return (
+      <div className="workspace-denied-card">
+        <strong>Approval denied</strong>
+        <span>The command did not run. This turn has stopped.</span>
+        {onInspectDeniedTool && (
+          <Button size="sm" onClick={() => onInspectDeniedTool()}>
+            View denied tool
+          </Button>
+        )}
+      </div>
+    );
+  }
+  if (failureKind === "tool" || failureKind === "network") {
+    const tool = failureKind === "tool";
+    return (
+      <div className="workspace-failure-card workspace-failure-explanation">
+        <strong>{tool ? "Tool execution failed" : "Network unavailable"}</strong>
+        <span>
+          {tool
+            ? "The agent couldn’t find manifest.json. Check the requested file path in Tool activity."
+            : "Check your internet connection, then send your message again when you’re back online."}
+        </span>
+        {tool && onInspectFailedTool && (
+          <Button size="sm" onClick={onInspectFailedTool}>
+            View failed tool
+          </Button>
+        )}
+      </div>
+    );
+  }
   const reason = failureCode || "OpenAI request transport failed. Connection reset by peer";
   return (
     <div className="workspace-failure-card">
-      <div>
-        <span>TURN STOPPED</span>
-        <b>FAILED</b>
-      </div>
       <button
         type="button"
         className="workspace-failure-summary"
@@ -167,7 +203,9 @@ function TodoCard({ todos }) {
     <div className="workspace-todo-card">
       <div>
         <span>TODO</span>
-        <small>{todos.length} items</small>
+        <small>
+          {todos.length} {todos.length === 1 ? "item" : "items"}
+        </small>
       </div>
       {todos.map((todo) => (
         <p
@@ -177,7 +215,7 @@ function TodoCard({ todos }) {
           aria-description={todoLabels[todo.status]}
         >
           <span className="workspace-todo-marker">
-            <Icon name={todo.icon} size={11} />
+            <Icon name={todo.icon} size={13} />
           </span>
           <span>{todo.content}</span>
         </p>
@@ -202,6 +240,9 @@ export function ReviewPanel({
   onApprovalDecision,
   onViewChanges,
   onInspectFailure,
+  onInspectDeniedTool,
+  onInspectFailedTool,
+  failureKind = "provider",
   failureCode,
   usage = model === sampleModel && (requestedState !== "failed" || failureCode)
     ? sampleUsage
@@ -214,43 +255,47 @@ export function ReviewPanel({
   const headingRef = useRef(null);
   const state = requestedState === "question" && questionResolution ? "running" : requestedState;
   useEffect(() => setQuestionResolution(null), [requestedState, questions]);
+  const previousState = useRef(state);
   useEffect(() => {
-    if (questionResolution) headingRef.current?.focus();
-  }, [questionResolution]);
+    if (
+      previousState.current !== state &&
+      ["approval", "question"].includes(previousState.current)
+    ) {
+      headingRef.current?.focus({ preventScroll: true });
+      headingRef.current?.scrollIntoView({ block: "nearest" });
+    }
+    previousState.current = state;
+  }, [state]);
   const noSession = state === "no-session";
   const waiting = state === "approval" || state === "question";
-  // A pending request can still belong to an active turn. The header follows the turn.
-  const running =
-    state === "running" || state === "running-no-changes" || (waiting && !pendingWithoutTurn);
-  const idle = noSession || ["idle", "completed", "cancelled", "interrupted"].includes(state);
-  const tone = running ? "running" : idle ? "idle" : state;
+  const running = state === "running" || state === "running-no-changes";
+  const idle = noSession || ["idle", "completed", "interrupted"].includes(state);
+  const denied = state === "failed" && failureCode === "authorization_denied";
+  const tone = denied ? "denied" : running ? "running" : idle ? "idle" : state;
   const [heading, status] = headers[tone];
   const hasData = !noSession && hasHistory;
   const turnChanges = changes ?? (state === "running-no-changes" ? [] : completedTurnChangeSet);
   const turnTodos = todos ?? currentTurnTodos;
+  const hasTurnSummary = hasData && (turnChanges.length > 0 || turnTodos.length > 0);
   return (
     <aside
       className={`workspace-panel workspace-review ${compact ? "is-compact" : ""} ${standalone ? "is-standalone" : ""}`}
       aria-label="Review"
     >
       <div className={`workspace-review-heading is-${tone}`}>
-        <h2 ref={headingRef} tabIndex={-1}>
-          {heading}
+        <h2 ref={headingRef} tabIndex={-1} aria-live="polite">
+          {idle && hasTurnSummary ? "Latest turn" : heading}
         </h2>
         <i role="status" aria-label={status} title={status} />
       </div>
-      {!noSession && (
-        <ContextUsage
-          key={model}
-          limit={model === sampleModel ? sampleLimit : null}
-          {...(hasData ? usage : null)}
-        />
-      )}
-      {idle && (
+      {idle && !hasTurnSummary && (
         <div className="workspace-review-empty">
           <Icon name="activity" size={22} />
-          <strong>Agent is idle</strong>
-          <span>Start a turn from the conversation composer.</span>
+          <span>
+            {noSession
+              ? "Select a session to review its activity."
+              : "Send a message to start a turn."}
+          </span>
         </div>
       )}
       {fullControl && !noSession && (
@@ -261,23 +306,43 @@ export function ReviewPanel({
           </Button>
         </div>
       )}
-      {waiting && (
-        <>
-          <div className="workspace-review-divider" />
-          <span className="workspace-label">REVIEW QUEUE</span>
-          {state === "approval" ? (
-            <ApprovalCard onDecision={onApprovalDecision} />
-          ) : (
-            <QuestionCard
-              questions={questions}
-              outcome={questionOutcome}
-              onResolved={(message) => {
-                setQuestionResolution(message);
-                onQuestionResolved?.(message);
-              }}
-            />
-          )}
-        </>
+      {state === "approval" && <ApprovalCard onDecision={onApprovalDecision} />}
+      {state === "cancelled" && (
+        <div className="workspace-review-empty">
+          <Icon name="activity" size={22} />
+          <span>You stopped this turn. Send another message to continue.</span>
+        </div>
+      )}
+      {state === "question" && (
+        <QuestionCard
+          questions={questions}
+          outcome={questionOutcome}
+          onResolved={(message) => {
+            setQuestionResolution(message);
+            onQuestionResolved?.(message);
+          }}
+        />
+      )}
+      {state === "failed" && (
+        <TurnFailure
+          failureCode={failureCode}
+          failureKind={failureKind}
+          onInspectFailure={onInspectFailure}
+          onInspectDeniedTool={onInspectDeniedTool}
+          onInspectFailedTool={onInspectFailedTool}
+          inspectingFailure={inspectingFailure}
+        />
+      )}
+      {(running || (waiting && !pendingWithoutTurn)) && (
+        <div className="workspace-process-card">
+          <strong>
+            {waiting ? "Turn paused" : latestActivity(hasData, turnChanges, turnTodos)}
+          </strong>
+          <span title={model}>
+            {model}
+            {hasData && ` · Turn ${turnId}`}
+          </span>
+        </div>
       )}
       {hasData && turnChanges.length > 0 && (
         <TurnChanges
@@ -287,26 +352,14 @@ export function ReviewPanel({
           onViewChanges={onViewChanges}
         />
       )}
-      {running && (
-        <div className="workspace-process-card">
-          <div>
-            <i />
-            <strong>Agent loop</strong>
-            <small>Running</small>
-          </div>
-          {hasData && <code>Turn&nbsp; {turnId}</code>}
-          <span>Model&nbsp; {model}</span>
-          <span>{latestActivity(state, hasData, turnChanges, turnTodos)}</span>
-        </div>
-      )}
-      {state === "failed" && (
-        <TurnFailure
-          failureCode={failureCode}
-          onInspectFailure={onInspectFailure}
-          inspectingFailure={inspectingFailure}
+      {hasData && turnTodos.length > 0 && <TodoCard todos={turnTodos} />}
+      {!noSession && (
+        <ContextUsage
+          key={model}
+          limit={model === sampleModel ? sampleLimit : null}
+          {...(hasData ? usage : null)}
         />
       )}
-      {hasData && turnTodos.length > 0 && <TodoCard todos={turnTodos} />}
     </aside>
   );
 }

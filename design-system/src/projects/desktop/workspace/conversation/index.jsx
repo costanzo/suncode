@@ -62,7 +62,7 @@ const conversationGuides = {
     tabs: {
       actions: [
         "Review the conversation history while the selected model remains unavailable.",
-        "Open Settings and add the provider API key before starting another turn.",
+        "Choose Configure API key to open this provider in Settings or Switch model to continue with another provider.",
         "Choose OpenAI and gpt-5.6-sol to enable input, or choose DeepSeek and deepseek-v4-pro to try a text-only model.",
       ],
       style: [
@@ -129,7 +129,7 @@ const conversationGuides = {
         "The running indicator uses three 5px dots with staggered .12s delays.",
         "Each dot bounces in sequence beneath the conversation while the session is updating.",
         "Only the most recent running tool appears as a compact actionable row.",
-        "An empty composer shows Stop turn. Adding text or an image switches the action to Queue follow-up.",
+        "With a draft, Queue follow-up and Stop turn remain separate. Stopping preserves your draft.",
       ],
       logic: [
         "The current session has content and an active turn is updating it.",
@@ -143,7 +143,7 @@ const conversationGuides = {
       actions: [
         "Press Enter to queue text or images for after the active turn.",
         "Choose Steer now to include a queued message in the next model request.",
-        "Take back a message to edit it, or remove it and use Undo while the queue is visible.",
+        "Take a message back to edit it. Undo remains available briefly even after removing the last message.",
         "Use Show more to read a long message, or collapse the list to make room for the conversation.",
       ],
       style: [
@@ -154,7 +154,7 @@ const conversationGuides = {
       logic: [
         "Steering changes only the selected row. Steering queued disables a second promotion while work continues.",
         "Taking a message back moves its text and images into the composer. Any existing draft takes its place as a follow-up.",
-        "Stop turn is available with an empty draft. Ending the turn returns unconsumed steering to follow-up mode.",
+        "Stop turn remains available while drafting. Ending the turn returns unconsumed steering to follow-up mode.",
       ],
     },
   },
@@ -215,15 +215,15 @@ const conversationGuides = {
         "Watch the character count update below the field on the left.",
       ],
       style: [
-        "The dialog contains a multiline text field, character count, Close and Send message.",
+        "The dialog shows a multiline field, character count, Close and the current submission action. A running turn also offers Stop turn.",
         "The large textarea uses the same UI type as the compact composer, but grows into an immersive drafting surface.",
         "With the title and close affordance hidden, the drafting surface starts at the same 20px inset as the modal's horizontal edges.",
         "The live character count sits below the drafting field on the left, aligned with its content edge.",
       ],
       logic: [
         "The modal edits the same draft as the compact composer so closing it does not lose work.",
-        "Enter inserts a line break. Use Send message to submit the draft.",
-        "Sending from the expanded composer uses the same submission path as the compact composer.",
+        "Enter inserts a line break. Use the footer action to submit the draft.",
+        "While running, Queue follow-up adds the draft to Up next. An idle session offers Send message. Empty drafts cannot be submitted.",
       ],
     },
   },

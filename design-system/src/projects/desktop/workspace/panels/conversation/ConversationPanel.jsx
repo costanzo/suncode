@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { openDesktopSettings, usePreviewCredentials } from "../../../desktopPreview.js";
 import { Button } from "../../../../../components/universal/button/index.js";
 import {
   ModelDropdown,
@@ -59,6 +60,7 @@ export function ConversationPanel({
   sessionId,
   selection,
   onSelectionChange,
+  onNewSession,
   onTurnActiveChange,
   initialQueuedSteering = null,
   initialQueuedMessages = null,
@@ -81,7 +83,8 @@ export function ConversationPanel({
   );
   const { model, effort } = selection ?? localSelection;
   const changeSelection = onSelectionChange ?? setLocalSelection;
-  const { configured, vision, efforts } = composerModel(model);
+  usePreviewCredentials();
+  const { configured, provider, providerId, vision, efforts } = composerModel(model);
   const [message, setMessage] = useState(
     saved?.message ??
       (state === "immersive-composer"
@@ -114,6 +117,12 @@ export function ConversationPanel({
         : []),
   );
   const [removedMessage, setRemovedMessage] = useState(saved?.removedMessage ?? null);
+  const [undoPaused, setUndoPaused] = useState(false);
+  useEffect(() => {
+    if (!removedMessage || undoPaused) return;
+    const timer = window.setTimeout(() => setRemovedMessage(null), 10000);
+    return () => window.clearTimeout(timer);
+  }, [removedMessage, undoPaused]);
   const [attachmentError, setAttachmentError] = useState("");
   const [queueCollapsed, setQueueCollapsed] = useState(
     saved?.queueCollapsed ?? initialQueueCollapsed,
@@ -123,6 +132,7 @@ export function ConversationPanel({
   const [showScrollToBottom, setShowScrollToBottom] = useState(state === "scrolled-up");
   const conversationScrollRef = useRef(null);
   const attachmentInputRef = useRef(null);
+  const modelPicker = useRef(null);
   const hasSession = state !== "no-session";
   const hasInitialHistory = historyState !== "new-session";
   const archived = state === "archived";
@@ -207,7 +217,8 @@ export function ConversationPanel({
   const canSend = configured && hasDraft;
   const canAttach = configured && vision && attachments.length < 3;
   const showStop = turnActive && !hasDraft;
-  const submitLabel = showStop ? "Stop turn" : turnActive ? "Queue follow-up" : "Send message";
+  const sendLabel = turnActive ? "Queue follow-up" : "Send message";
+  const submitLabel = showStop ? "Stop turn" : sendLabel;
   const selectModel = (next) => {
     changeSelection(modelSelection(next, effort));
     setAttachmentError("");
@@ -254,12 +265,12 @@ export function ConversationPanel({
     );
   };
   const sendMessage = () => {
-    closeExpanded();
     if (!canSend) return;
     if (!turnActive && attachments.length && !vision) {
       setAttachmentError("Selected model does not support image input.");
       return;
     }
+    closeExpanded();
     const submitted = { id: crypto.randomUUID(), text: message.trim(), attachments };
     if (turnActive) {
       setQueuedMessages((current) => [...current, { ...submitted, mode: "followup" }]);
@@ -288,6 +299,7 @@ export function ConversationPanel({
     focusComposer();
   };
   const removeQueuedMessage = (queued) => {
+    setUndoPaused(false);
     setRemovedMessage({
       message: queued,
       position: queuedMessages.findIndex((item) => item.id === queued.id),
@@ -295,9 +307,15 @@ export function ConversationPanel({
     setQueuedMessages((current) => current.filter((item) => item.id !== queued.id));
   };
   const undoRemove = () => {
+    setUndoPaused(false);
+    focusComposer();
     setQueuedMessages((current) => {
       const next = [...current];
-      next.splice(Math.min(removedMessage.position, next.length), 0, removedMessage.message);
+      next.splice(
+        Math.min(removedMessage.position, next.length),
+        0,
+        turnActive ? removedMessage.message : { ...removedMessage.message, mode: "followup" },
+      );
       return next;
     });
     setRemovedMessage(null);
@@ -322,6 +340,11 @@ export function ConversationPanel({
           <Icon name="panel-left" size={24} />
           <strong>No session selected</strong>
           <span>Create or select a session to start a conversation.</span>
+          {onNewSession && (
+            <Button variant="primary" onClick={onNewSession}>
+              Create session
+            </Button>
+          )}
         </div>
       )}
       {hasSession && (
@@ -449,7 +472,6 @@ export function ConversationPanel({
           )}
           <QueuedInputs
             messages={queuedMessages}
-            onUndo={removedMessage ? undoRemove : undefined}
             onEdit={takeBackQueuedMessage}
             onRemove={removeQueuedMessage}
             canSteer={turnActive}
@@ -458,6 +480,23 @@ export function ConversationPanel({
             onToggleCollapsed={toggleQueueCollapsed}
             toggleButtonRef={queueToggleRef}
           />
+          {removedMessage && (
+            <div
+              className="workspace-undo-remove"
+              role="status"
+              onPointerEnter={() => setUndoPaused(true)}
+              onPointerLeave={(event) => {
+                if (!event.currentTarget.contains(document.activeElement)) setUndoPaused(false);
+              }}
+              onFocus={() => setUndoPaused(true)}
+              onBlur={() => setUndoPaused(false)}
+            >
+              <span>Message removed</span>
+              <button type="button" onClick={undoRemove} title="Restore queued message">
+                Undo
+              </button>
+            </div>
+          )}
           <ConversationAttachments
             attachments={attachments}
             onPreview={setPreviewAttachment}
@@ -474,7 +513,13 @@ export function ConversationPanel({
             )}
             {!configured && (
               <div className="workspace-composer-status" role="status">
-                Configure an API key in Settings to send messages.
+                <span>{provider} requires an API key.</span>
+                <button type="button" onClick={() => openDesktopSettings({ providerId })}>
+                  Configure API key
+                </button>
+                <button type="button" onClick={() => modelPicker.current?.click()}>
+                  Switch model
+                </button>
               </div>
             )}
             <textarea
@@ -535,9 +580,22 @@ export function ConversationPanel({
                   event.target.value = "";
                 }}
               />
+              {turnActive && hasDraft && (
+                <button
+                  type="button"
+                  className="workspace-draft-stop"
+                  aria-label="Stop turn"
+                  title="Stop turn and keep draft"
+                  onClick={() => setTurnActive(false)}
+                >
+                  <Icon name="stop" size={14} />
+                  <span>Stop</span>
+                </button>
+              )}
               <div className="workspace-composer-options">
                 <div className="workspace-composer-settings">
                   <ModelDropdown
+                    triggerRef={modelPicker}
                     groups={workspaceModelGroups}
                     value={model}
                     onChange={selectModel}
@@ -587,11 +645,25 @@ export function ConversationPanel({
         hideClose
         actions={
           <>
+            {turnActive && (
+              <button
+                type="button"
+                className="btn workspace-draft-stop"
+                onClick={() => setTurnActive(false)}
+              >
+                <Icon name="stop" size={14} /> Stop turn
+              </button>
+            )}
             <button type="button" className="btn" onClick={closeExpanded}>
               Close
             </button>
-            <button type="button" className="btn btn-primary" onClick={sendMessage}>
-              Send message
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={!canSend || (!turnActive && !vision && attachments.length > 0)}
+              onClick={sendMessage}
+            >
+              {sendLabel}
             </button>
           </>
         }
@@ -605,6 +677,12 @@ export function ConversationPanel({
           />
           <div className="workspace-composer-modal-footer" aria-live="polite">
             {message.length} characters
+            {!configured && (
+              <span> · Configure {provider} in Settings or switch model to send.</span>
+            )}
+            {configured && !turnActive && !vision && attachments.length > 0 && (
+              <span> · Switch to a model with image support or remove the images to send.</span>
+            )}
           </div>
         </div>
       </Modal>

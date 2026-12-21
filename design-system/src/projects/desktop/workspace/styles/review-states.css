@@ -53,10 +53,6 @@
   color: var(--text-muted);
 }
 
-.workspace-todo-item.is-completed {
-  opacity: 0.62;
-}
-
 .workspace-todo-item.is-completed .ds-icon {
   color: var(--success);
 }
@@ -69,8 +65,8 @@
   color: var(--text-muted);
 }
 
-.workspace-todo-item.is-cancelled {
-  opacity: 0.62;
+.workspace-todo-item.is-in-progress {
+  font-weight: 600;
 }
 
 .workspace-todo-item.is-cancelled .ds-icon {
@@ -93,22 +89,17 @@
   color: var(--accent);
 }
 
-.workspace-approval-card .btn {
+.workspace-approval-card .btn,
+.workspace-question-actions .btn {
   width: 100%;
   min-width: 0;
-  padding: 0 6px;
-  font-size: 9px;
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--question-window-option-size);
+  white-space: normal;
 }
 
 .workspace-question-option.is-selected {
   color: var(--text);
   background: var(--surface-active);
   border-color: var(--accent-border);
-}
-
-.workspace-question-actions .btn {
-  width: 100%;
-  min-width: 0;
-  padding: 0 6px;
-  font-size: 9px;
 }

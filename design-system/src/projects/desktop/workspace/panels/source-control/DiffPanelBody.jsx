@@ -1,7 +1,23 @@
 import { useEffect, useRef } from "react";
+import { displayChangePath } from "../../shared/changePath.js";
 
 export function fileCount(files) {
   return `${files.length} ${files.length === 1 ? "file" : "files"}`;
+}
+
+function LineStats({ file }) {
+  return (
+    <small className="workspace-diff-stats">
+      {file.binary ? (
+        "BIN"
+      ) : (
+        <>
+          <b>+{file.additions}</b>
+          <i>−{file.deletions}</i>
+        </>
+      )}
+    </small>
+  );
 }
 
 export function DiffPanelBody({
@@ -43,25 +59,33 @@ export function DiffPanelBody({
             className={selected?.path === file.path ? "is-selected" : ""}
             aria-pressed={selected?.path === file.path}
             title={file.path}
+            aria-label={file.path}
+            aria-description={
+              file.binary
+                ? "Binary file"
+                : `${file.kind}, ${file.additions} additions, ${file.deletions} deletions`
+            }
             onClick={() => onSelect(file.path)}
           >
             <b className={`workspace-change-status is-${file.kind}`}>{file.statusLetter}</b>
             <span>
-              <code>{file.path}</code>
-              {file.oldPath && <small>from {file.oldPath}</small>}
+              <code>
+                <bdi dir="ltr">{displayChangePath(file.path, files)}</bdi>
+              </code>
+              {file.oldPath && (
+                <small title={file.oldPath}>from {displayChangePath(file.oldPath, files)}</small>
+              )}
             </span>
-            <small>{file.binary ? "BIN" : `+${file.additions}  -${file.deletions}`}</small>
+            <LineStats file={file} />
           </button>
         ))}
       </div>
       <div className="workspace-diff">
         <div className="workspace-diff-heading">
-          <code title={selected?.path}>{selected?.path ?? "No file selected"}</code>
-          {selected && !selected.binary && (
-            <span>
-              <b>+{selected.additions}</b> <i>-{selected.deletions}</i>
-            </span>
-          )}
+          <code title={selected?.path}>
+            <bdi dir="ltr">{selected?.path ?? "No file selected"}</bdi>
+          </code>
+          {selected && !selected.binary && <LineStats file={selected} />}
         </div>
         {lines.length ? (
           <pre key={selected.path} aria-label={`Diff for ${selected.path}`}>
