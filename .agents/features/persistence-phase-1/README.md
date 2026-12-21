@@ -16,7 +16,7 @@ Session messages, calls, tool uses, approvals, turn file changes, settings, cred
 
 ## Verification status
 
-Fresh database creation/reopening, catalog seeding, and SDK routing have focused passing tests. Five existing data-layer tests still assume the removed compatibility paths or the previous newer-version error wording. They currently fail and require alignment with exact-version admission before the data-layer suite can pass in full.
+Tests cover fresh database creation, reopening, catalog seeding, and rejection of incompatible versions without changing stored data. Session deletion tests verify that shared file versions survive until the last reference is removed. SDK tests check the structured `changes` in session snapshots.
 
 ## SDK contract
 

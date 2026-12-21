@@ -259,13 +259,22 @@ fn webfetch_arguments_are_validated_before_policy() {
 }
 
 #[test]
+fn malformed_read_payloads_are_not_empty_text() {
+    for result in [json!({}), json!({"data_base64": "?"})] {
+        let error = normalize_result("read", result, None).unwrap_err();
+        assert_eq!(error.code, "read_failed");
+    }
+}
+
+#[test]
 fn dependency_results_expose_real_paths_and_keep_private_checkpoint_identity() {
     let root = temporary_directory("result-paths").canonicalize().unwrap();
     let read = normalize_result(
         "read",
         json!({"path":"src/lib.rs","data_base64":STANDARD.encode("hello")}),
         Some(("dependency-1", &root)),
-    );
+    )
+    .unwrap();
     assert_eq!(
         read["path"],
         root.join("src/lib.rs").to_string_lossy().as_ref()
@@ -275,7 +284,8 @@ fn dependency_results_expose_real_paths_and_keep_private_checkpoint_identity() {
         "glob",
         json!({"paths":["src/lib.rs","README.md"]}),
         Some(("dependency-1", &root)),
-    );
+    )
+    .unwrap();
     assert_eq!(
         glob["paths"],
         json!([root.join("src/lib.rs"), root.join("README.md")])
@@ -285,7 +295,8 @@ fn dependency_results_expose_real_paths_and_keep_private_checkpoint_identity() {
         "grep",
         json!({"matches":[{"path":"src/lib.rs","line":1}]}),
         Some(("dependency-1", &root)),
-    );
+    )
+    .unwrap();
     assert_eq!(
         grep["matches"][0]["path"],
         root.join("src/lib.rs").to_string_lossy().as_ref()
@@ -294,7 +305,8 @@ fn dependency_results_expose_real_paths_and_keep_private_checkpoint_identity() {
         "edit",
         json!({"path":"src/lib.rs", "checkpoint":{"path":"src/lib.rs"}}),
         Some(("dependency-1", &root)),
-    );
+    )
+    .unwrap();
     assert_eq!(edited["path"], read["path"]);
     assert_eq!(
         edited["checkpoint"]["path"],
@@ -617,6 +629,52 @@ mod execute {
             .unwrap_err();
         assert_eq!(error.code, "cancelled");
         assert!(!project.join("new").exists());
+    }
+
+    #[test]
+    fn read_requires_decodable_text_and_preserves_raw_digests() {
+        let directory = tempfile::tempdir().unwrap();
+        let project = directory.path().canonicalize().unwrap();
+        let tools = BuiltinTools::new(Arc::new(
+            crate::Operations::new(project.join("versions")).unwrap(),
+        ));
+        let call = Call {
+            tools: &tools,
+            project: &project,
+            dependency: &project,
+            timeout_ceiling: None,
+            output: Arc::default(),
+            cancellation: &Flag::default(),
+        };
+        let path = project.join("file.txt");
+        let unsupported = [0xd6, 0xd0, 0xce, 0xc4];
+        fs::write(&path, unsupported).unwrap();
+        let raw = tools
+            .operations
+            .execute_in_project(&project, "tool/read", json!({"path":"file.txt"}))
+            .unwrap();
+        assert_eq!(raw["data_base64"], STANDARD.encode(unsupported));
+        assert_eq!(raw["sha256"], crate::support::sha256_hex(&unsupported));
+        let error = call.run("read", json!({"path":"file.txt"})).unwrap_err();
+        assert_eq!(error.code, "encoding_unsupported");
+
+        let utf16 = crate::text::Encoding::Utf16Le.encode("中文");
+        fs::write(&path, &utf16).unwrap();
+        let read = call.run("read", json!({"path":"file.txt"})).unwrap();
+        assert_eq!(read["content"], "中文");
+        assert_eq!(read["source_sha256"], crate::support::sha256_hex(&utf16));
+        assert_eq!(read["sha256"], read["source_sha256"]);
+
+        fs::write(&path, "中文").unwrap();
+        let preview = call
+            .run("read", json!({"path":"file.txt","max_bytes":4}))
+            .unwrap();
+        assert_eq!(preview["content"], "中");
+        assert_eq!(preview["truncated"], true);
+        assert_eq!(
+            preview["sha256"],
+            crate::support::sha256_hex("中文".as_bytes())
+        );
     }
 
     #[test]

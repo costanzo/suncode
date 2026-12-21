@@ -107,6 +107,73 @@ async fn incomplete_response_keeps_partial_text_and_usage_without_dispatch() {
 }
 
 #[tokio::test]
+async fn undecodable_read_is_recoverable_and_grep_preserves_both_columns() {
+    let router = Router::new().route(
+        "/responses",
+        post(|Json(body): Json<Value>| async move {
+            let results = body["input"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|item| item["type"] == "function_call_output")
+                .map(|item| &item["output"])
+                .collect::<Vec<_>>();
+            let delta = if results.is_empty() {
+                json!({"tool_calls":[
+                    call(0, "read", json!({"path":"legacy.txt"})),
+                    call(1, "grep", json!({"pattern":"needle","path":"README.md"}))
+                ]})
+            } else {
+                json!({"content":serde_json::to_string(&results).unwrap()})
+            };
+            (
+                [(header::CONTENT_TYPE, "text/event-stream")],
+                responses_stream(vec![json!({"choices":[{"delta":delta}]})]),
+            )
+        }),
+    );
+    let (agent, store, root, server, id) = fixture_with_router(47_616, router).await;
+    fs::write(root.join("legacy.txt"), [0xd6, 0xd0, 0xce, 0xc4]).unwrap();
+    fs::write(root.join("README.md"), "中文needle").unwrap();
+    let response = agent
+        .submit(&id, "key", "inspect", None, None)
+        .await
+        .unwrap();
+    server.abort();
+    assert!(matches!(
+        response,
+        TurnResponse::Completed { tool_calls: 2, .. }
+    ));
+
+    let turns = store.session_conversation_turns(&id).unwrap();
+    let tools = &turns[0].tool_uses;
+    assert_eq!(tools.len(), 2);
+    assert_eq!(tools[0].state, "failed", "{tools:#?}");
+    assert_eq!(tools[0].error_code.as_deref(), Some("encoding_unsupported"));
+    let read = tools[0].result.as_ref().unwrap();
+    assert_eq!(read["error"]["code"], "encoding_unsupported");
+    for key in [
+        "content",
+        "data_base64",
+        "sha256",
+        "source_sha256",
+        "file_observation",
+    ] {
+        assert!(read.get(key).is_none(), "{key} present in {read}");
+    }
+    let grep = tools[1].result.as_ref().unwrap();
+    assert_eq!(grep["matches"][0]["column"], 7);
+    assert_eq!(grep["matches"][0]["unicode_column"], 3);
+
+    // The provider echoed both outputs. Check what reached the next model iteration.
+    let reply = store.messages(&id).unwrap().last().unwrap().text_content();
+    let outputs: Vec<String> = serde_json::from_str(&reply).unwrap();
+    assert_eq!(outputs.len(), 2);
+    assert_eq!(&serde_json::from_str::<Value>(&outputs[0]).unwrap(), read);
+    assert_eq!(&serde_json::from_str::<Value>(&outputs[1]).unwrap(), grep);
+}
+
+#[tokio::test]
 async fn noninteractive_question_returns_a_tool_error_without_suspension() {
     let (mut agent, store, _, server, id) =
         fixture_with_router(47_616, scripted_router(Default::default())).await;

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using SunCode.Desktop.Infrastructure.Updates;
 using SunCode.Desktop.Models;
+using SunCode.Sdk;
 
 namespace SunCode.Desktop.Tests.Updates;
 
@@ -19,9 +20,10 @@ public sealed class UpdateBootstrapTests
         Directory.CreateDirectory(sdk);
         if (validLibrary) File.Copy(source, Path.Combine(sdk, UpdateStager.SdkLibraryName));
         else File.WriteAllText(Path.Combine(sdk, UpdateStager.SdkLibraryName), "not a native runtime");
+        var abi = checked((int)AgentSdk.RequiredNativeAbiVersion);
         var candidate = new UpdateInstallation(UpdateEnvironment.Current().Target,
-            new("0.1.0",27,new string('a',64),application,UpdateArchive.Manifest(application)),
-            new("0.1.0",27,new string('b',64),sdk,UpdateArchive.Manifest(sdk)));
+            new("0.1.0",abi,new string('a',64),application,UpdateArchive.Manifest(application)),
+            new("0.1.0",abi,new string('b',64),sdk,UpdateArchive.Manifest(sdk)));
         var store = new UpdateStateStore(Path.Combine(f.Root,"desktop-updates"));
         var staged = new StagedUpdate(f.Sign(),false,true,true,Path.Combine(f.Root,"staging"),candidate);
         using var current=Process.GetCurrentProcess();

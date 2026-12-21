@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using SunCode.Desktop.Models;
 using SunCode.Desktop.ViewModels;
@@ -25,9 +26,16 @@ public sealed class SessionSnapshotProjectionTests
             "2026-09-12T00:00:00.000Z",
             "2026-09-12T00:00:01.200Z",
             "completed"));
-        Assert.Equal(
-            DateTimeOffset.Parse("2026-09-12T00:00:01.200Z").ToLocalTime().ToString("HH:mm"),
-            DesktopViewModel.FormatCompletionTime("2026-09-12T00:00:01.200Z"));
+    }
+
+    [Fact]
+    public void CompletionTimeIncludesTheLocalDateOnlyForEarlierDays()
+    {
+        var local = new DateTimeOffset(new DateTime(2026, 9, 12, 12, 34, 0, DateTimeKind.Local));
+        var completed = local.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
+        Assert.Equal("12:34", SessionSnapshotProjector.FormatCompletionTime(completed, local.AddHours(1)));
+        Assert.Equal("09-12 12:34", SessionSnapshotProjector.FormatCompletionTime(completed, local.AddDays(1)));
+        Assert.Equal("2026-09-12 12:34", SessionSnapshotProjector.FormatCompletionTime(completed, local.AddYears(1)));
     }
 
     [Fact]
@@ -54,9 +62,9 @@ public sealed class SessionSnapshotProjectionTests
           "conversationTurns": [{
             "turnId": "turn-1",
             "state": "completed",
-            "createdAt": "2026-09-12T00:00:00.000Z",
-            "startedAt": "2026-09-12T00:00:00.000Z",
-            "completedAt": "2026-09-12T00:00:01.200Z",
+            "createdAt": "2001-09-12T00:00:00.000Z",
+            "startedAt": "2001-09-12T00:00:00.000Z",
+            "completedAt": "2001-09-12T00:00:01.200Z",
             "messages": [{
               "messageId": "assistant-1",
               "role": "assistant",
@@ -70,7 +78,8 @@ public sealed class SessionSnapshotProjectionTests
         Assert.Equal("Worked for 1 s", assistant.DurationLabel);
         Assert.True(assistant.ShowDuration);
         Assert.Equal(
-            DateTimeOffset.Parse("2026-09-12T00:00:01.200Z").ToLocalTime().ToString("HH:mm"),
+            DateTimeOffset.Parse("2001-09-12T00:00:01.200Z").ToLocalTime()
+                .ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture),
             assistant.CompletionTimeText);
         Assert.True(assistant.HasCompletionTime);
     }
@@ -466,21 +475,32 @@ public sealed class SessionSnapshotProjectionTests
             projection.Messages,
             message => Assert.Equal(("user", "first", 1L), (message.Role, message.Text, message.ContentSequence)),
             message => Assert.Equal(("assistant", "second", 2L), (message.Role, message.Text, message.ContentSequence)));
-        Assert.Empty(projection.ChangedPaths);
+        Assert.Empty(projection.TurnChanges);
         Assert.Empty(projection.Activities);
         Assert.Null(projection.PendingApproval);
         Assert.Empty(projection.ActiveTurnId);
     }
 
     [Fact]
-    public void ProjectionRestoresChangedPathsAcrossTurnsWithoutDuplicates()
+    public void ProjectionKeepsChangesWithEachTurnAndShowsOnlyTheLatestInReview()
     {
         var snapshot = Snapshot("""
         {
           "messages": [],
           "conversationTurns": [
-            {"turnId":"turn-1","state":"completed","createdAt":"2026-09-30T10:00:00.000Z","changedPaths":["src/main.rs","README.md"]},
-            {"turnId":"turn-2","state":"completed","createdAt":"2026-09-30T10:05:00.000Z","changedPaths":["README.md","docs/guide.md"]},
+            {
+              "turnId":"turn-1","state":"completed","createdAt":"2026-09-30T10:00:00.000Z",
+              "messages":[{"messageId":"a1","role":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Created files"}]}}],
+              "changes":[
+                {"path":"src/main.rs","status":"added","additions":2,"deletions":0,"binary":false},
+                {"path":"README.md","status":"added","additions":1,"deletions":0,"binary":false}
+              ]
+            },
+            {
+              "turnId":"turn-2","state":"completed","createdAt":"2026-09-30T10:05:00.000Z",
+              "messages":[{"messageId":"a2","role":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Updated docs"}]}}],
+              "changes":[{"path":"README.md","status":"modified","additions":3,"deletions":1,"binary":false}]
+            },
             {"turnId":"turn-3","state":"completed","createdAt":"2026-09-30T10:10:00.000Z"}
           ]
         }
@@ -488,26 +508,33 @@ public sealed class SessionSnapshotProjectionTests
 
         var projection = DesktopViewModel.ProjectSnapshot(snapshot);
 
-        Assert.Equal(["src/main.rs", "README.md", "docs/guide.md"], projection.ChangedPaths);
+        Assert.Collection(projection.Messages,
+            first => Assert.Equal((2, 0), (first.AddedFileCount, first.EditedFileCount)),
+            second => Assert.Equal((0, 1), (second.AddedFileCount, second.EditedFileCount)));
+        Assert.Equal("turn-3", projection.TurnChangesTurnId);
+        Assert.Empty(projection.TurnChanges);
     }
 
     [Fact]
-    public void ReopenedSessionShowsRestoredChangedPathsInReview()
+    public void ReopenedSessionShowsLatestTurnChangesInReview()
     {
         using var viewModel = new DesktopViewModel();
         var projection = DesktopViewModel.ProjectSnapshot(Snapshot("""
         {
           "messages": [],
           "conversationTurns": [
-            {"turnId":"turn-1","state":"completed","createdAt":"2026-09-30T10:00:00.000Z","changedPaths":["src/main.rs"]}
+            {"turnId":"turn-1","state":"completed","createdAt":"2026-09-30T10:00:00.000Z",
+             "changes":[{"path":"src/main.rs","status":"modified","additions":3,"deletions":1,"binary":false}]}
           ]
         }
         """));
 
         viewModel.ApplySnapshot(projection);
 
-        Assert.True(viewModel.HasChangedPaths);
-        Assert.Equal("1 file touched", viewModel.TurnChangeSummary);
+        Assert.True(viewModel.HasTurnChanges);
+        Assert.Equal("turn-1", viewModel.TurnChangesTurnId);
+        Assert.Equal("1 file", viewModel.TurnChangeFileCountText);
+        Assert.Equal(new TurnChangeItem("src/main.rs", "modified", 3, 1, false), Assert.Single(viewModel.TurnChanges));
     }
 
     [Fact]
@@ -958,6 +985,7 @@ public sealed class SessionSnapshotProjectionTests
             [new() { Role = "assistant", Text = "new session", ContentSequence = 1 }],
             [],
             [],
+            string.Empty,
             [],
             [],
             null,
@@ -996,8 +1024,8 @@ public sealed class SessionSnapshotProjectionTests
         Assert.True(viewModel.IsReviewIdle);
         Assert.Contains(nameof(DesktopViewModel.HasPendingQuestion), changed);
         Assert.Contains(nameof(DesktopViewModel.HasCurrentTodos), changed);
-        Assert.Contains(nameof(DesktopViewModel.HasChangedPaths), changed);
-        Assert.Contains(nameof(DesktopViewModel.TurnChangeSummary), changed);
+        Assert.Contains(nameof(DesktopViewModel.HasTurnChanges), changed);
+        Assert.Contains(nameof(DesktopViewModel.TurnChangeFileCountText), changed);
         Assert.Contains(nameof(DesktopViewModel.IsReviewIdle), changed);
     }
 

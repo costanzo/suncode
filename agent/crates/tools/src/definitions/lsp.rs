@@ -28,7 +28,7 @@ fn position_properties() -> Value {
         json!({
             "type": "integer",
             "minimum": 1,
-            "description": "One-based Unicode character column"
+            "description": "One-based Unicode scalar column. Use unicode_column from grep."
         }),
     );
     Value::Object(properties)

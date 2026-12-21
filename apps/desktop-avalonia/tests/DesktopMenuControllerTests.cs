@@ -138,25 +138,20 @@ public sealed class DesktopMenuControllerTests(AvaloniaUiFixture ui)
     });
 
     [Fact]
-    public Task CheckpointMenuOnlyListsRestorableChangesAndUpdatesAfterRemoval() => ui.Run(() =>
+    public Task SessionMenuKeepsArchiveActionsWithoutAgentUndo() => ui.Run(() =>
     {
-        using var model = new DesktopViewModel();
-        model.Checkpoints.Add(new CheckpointItem("available", "turn-1", "available", ["file.cs"]));
-        model.Checkpoints.Add(new CheckpointItem("expired", "turn-2", "expired", ["old.cs"]));
-        var controller = Create(() => model);
-        var undo = Item(Item(controller.Menu, "Session").Menu!, "Undo Agent Changes…").Menu!;
+        var controller = Create();
+        var session = Item(controller.Menu, "Session").Menu!;
 
-        Assert.Equal("turn-1 — 1 file", Assert.Single(undo.Items.OfType<NativeMenuItem>()).Header);
-        model.Checkpoints.Clear();
-        controller.Refresh();
-        var empty = Assert.Single(undo.Items.OfType<NativeMenuItem>());
-        Assert.Equal("No Restorable Changes", empty.Header);
-        Assert.False(empty.IsEnabled);
+        Assert.False(Item(session, "Restore Archived Session…").IsEnabled);
+        Assert.False(Item(session, "Delete Archived Session Permanently…").IsEnabled);
+        Assert.DoesNotContain(session.Items.OfType<NativeMenuItem>(), item => item.Header == "Undo Agent Changes…");
     });
 
     [Theory]
     [InlineData("File", "Open Project…", Key.O)]
     [InlineData("File", "Close Window", Key.W)]
+    [InlineData("Edit", "Undo", Key.Z)]
     [InlineData("Session", "New Session…", Key.N)]
     [InlineData("View", "Project Navigation", Key.D1)]
     [InlineData("View", "Source Control", Key.D9)]

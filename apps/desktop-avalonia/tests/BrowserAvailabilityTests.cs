@@ -47,7 +47,7 @@ public sealed class BrowserAvailabilityTests(AvaloniaUiFixture ui)
     [Theory]
     [InlineData(1440, 900, false, "en-US")]
     [InlineData(620, 620, true, "zh-CN")]
-    public Task DisabledBrowserHidesGutterAndBothMenuPresentations(int width, int height, bool dark, string locale) => ui.Run(() =>
+    public Task DisabledBrowserHidesGutterAndBothMenuPresentations(int width, int height, bool dark, string locale) => ui.Run(async () =>
     {
         var application = Application.Current!;
         var theme = new FluentTheme();
@@ -98,6 +98,9 @@ public sealed class BrowserAvailabilityTests(AvaloniaUiFixture ui)
             Assert.True(browserNavigation.IsVisible);
             Assert.True(browserNavigation.IsEnabled);
             browserNavigation.Command!.Execute(browserNavigation.CommandParameter);
+            // Navigating starts the SDK through the page poller. Let initialization finish
+            // on this dispatcher so disposing the model releases its shared SDK handle.
+            await model.InitializeAsync();
             var settingsModel = Assert.IsType<SettingsWindowViewModel>(settingsWindow.FindControl<Grid>("SettingsRoot")!.DataContext);
             Assert.Equal(SettingsPage.Browser, settingsModel.Navigation.SelectedPage);
             workspace.ToggleBrowserPanel();

@@ -60,11 +60,11 @@ A durable approval records permission for the identified operation. Recovery ver
 ## ADR-20261107-current-sqlite-storage
 
 - Date: 2026-11-07
-- Status: Implemented. Focused checks pass, with five legacy data-layer test expectations still requiring alignment.
+- Status: Implemented. The data-layer tests now cover exact-version admission.
 - Supersedes: The migration-runner and legacy conversion behavior in ADR-20261013-sqlite-user-version-migrations, plus earlier checkpoint-table and undo-manifest storage descriptions.
 - Context: Current initialization uses exact schema-version admission, and turn-level diff storage has replaced the former checkpoint tables. The contracts still described ordered migrations, 18 tables, and checkpoint restore methods.
 - Decision: Keep `SCHEMA_VERSION = 1` for the current 17-table schema. Accept the exact stored `PRAGMA user_version`, or version `0` with zero application tables. Reject every other version as `database_schema_incompatible`. Apply schema scripts, validate the table-name manifest, seed data, and record the version in one transaction. Bump the version for schema changes. Rust owns relationship validation and cleanup with SQLite foreign-key enforcement disabled. Store per-turn net file changes in `session_turn_change`, with content-addressed gzip versions outside SQLite and 30-day retention. Expose snapshot `changes` and SDK `turn_diff` for review.
-- Consequences: An incompatible database requires an explicit reset or a new data directory. Same-version reopening applies idempotent schema/seed scripts and preserves existing table definitions. Compatibility validation covers version and table names. Parent and child changes remain separately scoped. Legacy migration tests and their earlier error wording are recorded as verification gaps.
+- Consequences: An incompatible database requires an explicit reset or a new data directory. Same-version reopening applies idempotent schema/seed scripts and preserves existing table definitions. Compatibility validation covers version and table names. Parent and child changes remain separately scoped. The former migration tests now check `database_schema_incompatible` and preservation of rejected databases.
 - Details: `contracts/sqlite-schema.md`, `contracts/persistence.md`, `features/persistence-phase-1/`, `agent/crates/data/src/store.rs`, `agent/crates/data/src/operations/session_turn_change.rs`, `sdks/rust/src/facade/turn_diff.rs`
 
 ## ADR-20261103-markdown-mermaid-svg

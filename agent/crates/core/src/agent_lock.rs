@@ -22,7 +22,12 @@ impl AgentLock {
             .open(&lock_path)?;
         restrict_permissions(&lock_path)?;
         lock.try_lock_exclusive().map_err(|error| {
-            if error.kind() == io::ErrorKind::WouldBlock {
+            // Windows reports ERROR_LOCK_VIOLATION without a WouldBlock kind.
+            if error.kind() == io::ErrorKind::WouldBlock
+                || error
+                    .raw_os_error()
+                    .is_some_and(|code| Some(code) == fs2::lock_contended_error().raw_os_error())
+            {
                 io::Error::new(
                     io::ErrorKind::AlreadyExists,
                     "another SunCode agent is already active",
@@ -59,11 +64,13 @@ mod tests {
     #[test]
     fn prevents_a_second_agent_without_publishing_an_endpoint() {
         let directory = tempfile::tempdir().unwrap();
-        let _first = AgentLock::acquire(directory.path()).unwrap();
+        let first = AgentLock::acquire(directory.path()).unwrap();
         assert_eq!(
             AgentLock::acquire(directory.path()).unwrap_err().kind(),
             io::ErrorKind::AlreadyExists
         );
         assert!(!directory.path().join("agent.json").exists());
+        drop(first);
+        let _next = AgentLock::acquire(directory.path()).unwrap();
     }
 }

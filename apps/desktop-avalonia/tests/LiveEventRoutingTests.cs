@@ -152,28 +152,51 @@ public sealed class LiveEventRoutingTests
     }
 
     [Fact]
-    public void CheckpointEventRecordsActivityAndChangedPathOnce()
+    public void RepeatedCapturesUpdateOneTurnChangeAndRecordEachActivity()
     {
         using var viewModel = new DesktopViewModel();
-        viewModel.ApplyEvent(Event(AgentEventTypes.CheckpointCaptured,
-            """{"turn_id":"turn-1","manifest_id":"m-1","path":"src/App.cs"}"""), live: false);
-        viewModel.ApplyEvent(Event(AgentEventTypes.CheckpointCaptured,
-            """{"turn_id":"turn-1","manifest_id":"m-1","path":"src/App.cs"}"""), live: false);
+        var baseline = new string('a', 64);
+        viewModel.ApplyEvent(Capture("tool-1", baseline, new string('b', 64), 1, 1), live: true);
+        Assert.Equal(new TurnChangeItem("src/App.cs", "modified", 1, 1, false), Assert.Single(viewModel.TurnChanges));
 
-        Assert.Equal(["src/App.cs"], viewModel.ChangedPaths);
-        Assert.True(viewModel.HasChangedPaths);
-        Assert.Equal("Checkpoint captured for src/App.cs", viewModel.Activities[0].Text);
+        viewModel.ApplyEvent(Capture("tool-2", baseline, new string('c', 64), 3, 2), live: true);
+        Assert.Equal("turn-1", viewModel.TurnChangesTurnId);
+        Assert.True(viewModel.HasTurnChanges);
+        Assert.Equal(new TurnChangeItem("src/App.cs", "modified", 3, 2, false), Assert.Single(viewModel.TurnChanges));
+        Assert.Equal(2, viewModel.Activities.Count);
+        Assert.All(viewModel.Activities, activity => Assert.Equal("Changed src/App.cs", activity.Text));
+    }
+
+    [Theory]
+    [InlineData(true, "modified")]
+    [InlineData(false, "added")]
+    public void ReturningToTheTurnBaselineRemovesTheChange(bool existed, string status)
+    {
+        using var viewModel = new DesktopViewModel();
+        var baseline = existed ? new string('a', 64) : null;
+        viewModel.ApplyEvent(Capture("tool-1", baseline, new string('b', 64), 2, 0), live: true);
+        Assert.Equal(status, Assert.Single(viewModel.TurnChanges).Status);
+
+        viewModel.ApplyEvent(Capture("tool-2", baseline, baseline, 0, 0), live: true);
+        Assert.Empty(viewModel.TurnChanges);
+        Assert.False(viewModel.HasTurnChanges);
         Assert.Equal(2, viewModel.Activities.Count);
     }
 
-    [Fact]
-    public void CheckpointRestoreFailedUsesUndoText()
-    {
-        using var viewModel = new DesktopViewModel();
-        viewModel.ApplyEvent(Event(AgentEventTypes.CheckpointRestoreFailed, """{"turn_id":"turn-1"}"""), live: false);
-
-        Assert.Equal("Undo stopped because a file changed outside SunCode", Assert.Single(viewModel.Activities).Text);
-    }
+    private static AgentEvent Capture(string callId, string? baseline, string? current, int additions, int deletions) =>
+        Event(AgentEventTypes.CheckpointCaptured, JsonSerializer.Serialize(new
+        {
+            turn_id = "turn-1",
+            tool_call_id = callId,
+            path = "src/App.cs",
+            baseline_sha256 = baseline,
+            baseline_stored_on = baseline is null ? null : "2026-09-13",
+            current_sha256 = current,
+            current_stored_on = current is null ? null : "2026-09-13",
+            additions,
+            deletions,
+            binary = false
+        }));
 
     [Fact]
     public void UnknownEventFallsBackToTypeAsActivityText()
