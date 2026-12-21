@@ -31,11 +31,19 @@ internal sealed class DesktopMermaidBlockNode : BlockNode<MermaidCodeBlock>
         Control = new StackPanel { Classes = { "DesktopMermaidBlock" }, Children = { _diagram, _sourceExpander } };
     }
 
+    public override IEnumerable<MarkdownTextBlock> EnumerateTextBlocks()
+    {
+        if (_sourceExpander.IsExpanded)
+            yield return _source.CodeTextBlock;
+    }
+
     protected override bool UpdateCore(DocumentNode documentNode, MermaidCodeBlock mermaid,
         in ObservableStringBuilderChangedEventArgs change, CancellationToken cancellationToken)
     {
-        if (!mermaid.IsOpen) _presenter.Text = mermaid.Lines.ToString();
-        _source.Code = mermaid.Lines.ToString();
+        var source = mermaid.Lines.ToString();
+        if (!mermaid.IsOpen) _presenter.Text = source;
+        _source.SourceSpan = mermaid.Span;
+        _source.Code = source;
         if (_wasOpen != mermaid.IsOpen)
             _sourceExpander.IsExpanded = mermaid.IsOpen;
         _wasOpen = mermaid.IsOpen;

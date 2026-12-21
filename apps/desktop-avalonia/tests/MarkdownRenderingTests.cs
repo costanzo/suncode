@@ -129,9 +129,14 @@ public sealed class MarkdownRenderingTests(AvaloniaUiFixture ui)
     {
         using var surface = new Surface();
         await surface.Set("```mermaid\nflowchart LR\n A --> B\n```");
+        var renderer = Assert.IsType<MarkdownRenderer>(surface.Text.Content);
+        Assert.Empty(renderer.EnumerateTextBlocks());
         Assert.Single(surface.Descendants<Expander>()).IsExpanded = true;
         surface.Window.UpdateLayout();
         var code = Assert.Single(surface.Descendants<CodeBlock>());
+        Assert.Same(code.CodeTextBlock, Assert.Single(renderer.EnumerateTextBlocks()));
+        renderer.SelectAll();
+        Assert.Contains("A --> B", renderer.SelectedText);
         var button = Assert.Single(code.GetVisualDescendants().OfType<Button>(), item => item.Name == "PART_CopyButton");
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         var copied = await surface.Window.Clipboard!.TryGetTextAsync();
@@ -144,10 +149,18 @@ public sealed class MarkdownRenderingTests(AvaloniaUiFixture ui)
         using var surface = new Surface(width: 320);
         const string open = "$$\nx_1+x_2+x_3+x_4+x_5+x_6+x_7+x_8+x_9+x_{10}+x_{11}+x_{12}";
         await surface.Set(open);
-        Assert.False(Assert.Single(surface.Descendants<FormulaControl>()).IsVisible);
-        Assert.Contains("x_1", Assert.Single(surface.Descendants<MarkdownTextBlock>(), block => block.Classes.Contains("MathBlock")).Text);
+        var renderer = Assert.IsType<MarkdownRenderer>(surface.Text.Content);
+        var presenter = Assert.Single(surface.Descendants<MathPresenter>());
+        Assert.True(presenter.IsOpen);
+        Assert.Empty(surface.Descendants<FormulaControl>());
+        Assert.Same(presenter.Fallback, Assert.Single(renderer.EnumerateTextBlocks()));
+        Assert.True(presenter.Fallback.IsEffectivelyVisible);
+        Assert.Contains("x_1", presenter.Fallback.Text);
         await surface.Set(open + "\n$$");
-        Assert.True(Assert.Single(surface.Descendants<FormulaControl>()).IsVisible);
+        Assert.Empty(renderer.EnumerateTextBlocks());
+        var formula = Assert.Single(surface.Descendants<FormulaControl>());
+        Assert.True(formula.IsEffectivelyVisible);
+        Assert.Equal(18, formula.FontSize);
         Assert.Contains(surface.Descendants<ScrollViewer>(), scroll => scroll.Extent.Width > scroll.Viewport.Width);
         Assert.True(surface.Text.Bounds.Width <= 320);
     });
@@ -157,12 +170,17 @@ public sealed class MarkdownRenderingTests(AvaloniaUiFixture ui)
     {
         using var surface = new Surface();
         await surface.Set(@"Inline $\text{中文}+x$.");
-        var formula = Assert.Single(surface.Descendants<FormulaControl>());
-        if (formula.IsVisible)
-            Assert.NotNull(formula.DisplayList);
+        var presenter = Assert.Single(surface.Descendants<MathPresenter>());
+        if (presenter.IsRendered)
+        {
+            Assert.True(presenter.Formula.IsEffectivelyVisible);
+            Assert.NotNull(presenter.Formula.DisplayList);
+        }
         else
         {
             var fallback = Assert.Single(surface.Descendants<MarkdownTextBlock>(), block => block.Classes.Contains("Error"));
+            Assert.Same(presenter.Fallback, fallback);
+            Assert.True(fallback.IsEffectivelyVisible);
             Assert.Contains("中文", fallback.Text);
             Assert.NotNull(ToolTip.GetTip(fallback));
         }
@@ -176,6 +194,8 @@ public sealed class MarkdownRenderingTests(AvaloniaUiFixture ui)
         var error = Assert.Single(surface.Descendants<MarkdownTextBlock>(), block => block.Classes.Contains("Error"));
         Assert.Contains(@"\frac{1}{", error.Text);
         Assert.NotNull(ToolTip.GetTip(error));
+        Assert.True(error.TryFindResource("DangerBrush", error.ActualThemeVariant, out var danger));
+        Assert.Same(danger, error.Foreground);
         await surface.Set("$$\n\\frac{1}{2}\n$$");
         Assert.DoesNotContain(surface.Descendants<MarkdownTextBlock>(), block => block.Classes.Contains("Error"));
         Assert.True(Assert.Single(surface.Descendants<FormulaControl>()).IsVisible);
@@ -228,6 +248,27 @@ public sealed class MarkdownRenderingTests(AvaloniaUiFixture ui)
     });
 
     [Fact]
+    public Task TableTypographyAndNestedQuoteInsetsSurviveTemplateChanges() => ui.Run(async () =>
+    {
+        using var surface = new Surface(width: 360);
+        await surface.Set("> Outer\n>\n> > Inner\n\n| Name | Value |\n| --- | --- |\n| Item | 42 |");
+        var quotes = surface.Descendants<MarkdownQuote>().ToArray();
+        Assert.Equal([new Thickness(1), new Thickness(0)], quotes.Select(quote => quote.BorderThickness));
+        Assert.Equal(new Thickness(12, 0, 0, 0), quotes[1].Padding);
+
+        var cells = surface.Descendants<MarkdownTableCell>().ToArray();
+        Assert.Equal(4, cells.Length);
+        foreach (var cell in cells)
+        {
+            var text = Assert.Single(cell.GetVisualDescendants().OfType<MarkdownTextBlock>());
+            Assert.Equal(cell.IsHeader ? 12 : 13, text.FontSize);
+            Assert.Equal(cell.IsHeader ? 19 : 21, text.LineHeight);
+            Assert.Equal(new Thickness(0), text.Margin);
+            Assert.Equal(new Thickness(0, 0, 0, cell.IsLastRow ? 0 : 1), cell.BorderThickness);
+        }
+    });
+
+    [Fact]
     public Task WideFencesAndTablesScrollInsideTheMessage() => ui.Run(async () =>
     {
         using var surface = new Surface(width: 320);
@@ -235,7 +276,9 @@ public sealed class MarkdownRenderingTests(AvaloniaUiFixture ui)
         await surface.Set($"```text\n{line}\n```\n\n| First | Second | Third |\n| --- | --- | --- |\n| {line} | {line} | {line} |");
         var code = Assert.Single(surface.Descendants<CodeBlock>());
         var scroll = Assert.Single(code.GetVisualDescendants().OfType<ScrollViewer>(), item => item.Name == "PART_ScrollViewer");
-        var table = Assert.Single(surface.Descendants<ScrollViewer>(), item => item.Classes.Contains("Table"));
+        var tableControl = Assert.Single(surface.Descendants<MarkdownTable>());
+        var table = Assert.Single(tableControl.GetVisualDescendants().OfType<ScrollViewer>(),
+            item => item.Name == MarkdownTable.ScrollViewerPartName);
         foreach (var viewport in new[] { scroll, table })
         {
             Assert.True(viewport.Extent.Width > viewport.Viewport.Width);
@@ -276,7 +319,8 @@ public sealed class MarkdownRenderingTests(AvaloniaUiFixture ui)
         await surface.Set("# Heading\n\nBody with **bold** and [link](https://example.com).\n\n```csharp\nvar x = 1;\n```");
         var code = Assert.Single(surface.Descendants<CodeBlock>());
         Assert.Equal("var x = 1;", code.Code);
-        Assert.Equal("PART_CodeTextBlock", code.CodeTextBlock?.Name);
+        Assert.Same(code.CodeTextBlock, Assert.Single(code.GetVisualDescendants().OfType<MarkdownTextBlock>()));
+        Assert.Equal(code.Code, code.CodeTextBlock.Inlines!.Text);
         var renderer = (MarkdownRenderer)surface.Text.Content!;
         renderer.SelectAll();
         Assert.True(renderer.CanCopy);

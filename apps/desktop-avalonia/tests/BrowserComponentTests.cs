@@ -22,12 +22,15 @@ public sealed class BrowserComponentTests
         internal bool BlockDownload;
         internal int Downloads;
         internal CancellationToken LastToken;
-        internal Fixture(string? unsafeEntry = null)
+        internal Fixture(string? unsafeEntry = null, string target = "win-x64")
         {
+            var package = BrowserComponentCatalog.ForTarget(target)!;
+            var native = $"CEF/{target}";
+            var resources = target.StartsWith("linux-", StringComparison.Ordinal) ? $"{native}/Resources" : native;
             using var memory = new MemoryStream();
             using (var zip = new ZipArchive(memory, ZipArchiveMode.Create, true))
             {
-                foreach (var path in new[] { "LICENSE.txt", "runtimes/win-x64/native/libcef.dll", "runtimes/win-x64/native/icudtl.dat", "runtimes/win-x64/native/resources.pak", "CEF/win-x64/locales/en-US.pak" })
+                foreach (var path in new[] { "LICENSE.txt", $"{native}/{package.Library}", $"{resources}/icudtl.dat", $"{resources}/resources.pak", $"{resources}/locales/en-US.pak" })
                 {
                     using var writer = new StreamWriter(zip.CreateEntry(path).Open());
                     writer.Write("test fixture");
@@ -35,7 +38,7 @@ public sealed class BrowserComponentTests
                 if (unsafeEntry is not null) { using var writer = new StreamWriter(zip.CreateEntry(unsafeEntry).Open()); writer.Write("unsafe"); }
             }
             Archive = memory.ToArray();
-            Package = new("win-x64", "chromiumembeddedframework.runtime.win-x64", BrowserComponentCatalog.Version, Convert.ToHexStringLower(SHA256.HashData(Archive)), "libcef.dll");
+            Package = package with { Sha256 = Convert.ToHexStringLower(SHA256.HashData(Archive)) };
             Directory.CreateDirectory(Root);
         }
         internal BrowserComponentService Service() => new(Root, BadDigest ? Package with { Sha256 = new string('0', 64) } : Package, _ => new Handler(this));
@@ -59,9 +62,23 @@ public sealed class BrowserComponentTests
     }
 
     [Fact]
-    public async Task BothSourcesUsePinnedDigestAndInstallationSurvivesReopen()
+    public void ManagedHostAndSubprocessMatchThePinnedRuntime()
     {
-        using var fixture = new Fixture();
+        var binding = typeof(Xilium.CefGlue.CefRuntime).Assembly.GetName().Version!;
+        Assert.Equal(Version.Parse(BrowserComponentCatalog.Version).Major, binding.Major);
+        Assert.Equal(binding, typeof(Xilium.CefGlue.Common.CefRuntimeLoader).Assembly.GetName().Version);
+        Assert.Equal(binding, typeof(Xilium.CefGlue.BrowserProcess.CefSubProcess).Assembly.GetName().Version);
+    }
+
+    [Theory]
+    [InlineData("win-x64", "libcef.dll")]
+    [InlineData("win-arm64", "libcef.dll")]
+    [InlineData("linux-x64", "libcef.so")]
+    [InlineData("linux-arm64", "libcef.so")]
+    public async Task BothSourcesInstallThePlatformRuntimeAndSurviveReopen(string target, string library)
+    {
+        using var fixture = new Fixture(target: target);
+        Assert.Equal($"cef.runtime.{target}", fixture.Package.Id);
         foreach (var source in new[] { "official", "mirror" })
         {
             var service = fixture.Service();
@@ -69,7 +86,10 @@ public sealed class BrowserComponentTests
             await service.InstallAsync(Network);
             Assert.Equal("ready", service.Inspect().State);
             Assert.Equal("ready", service.Status.State);
-            var license = Path.Combine(service.RequireReady(), "LICENSE.txt");
+            var directory = service.RequireReady();
+            Assert.True(File.Exists(Path.Combine(directory, library)));
+            Assert.True(File.Exists(Path.Combine(directory, "locales", "en-US.pak")));
+            var license = Path.Combine(directory, "LICENSE.txt");
             Assert.Equal("test fixture", await File.ReadAllTextAsync(license));
             await service.VerifyAsync();
             Assert.Equal("ready", service.Status.State);
@@ -77,6 +97,25 @@ public sealed class BrowserComponentTests
             Assert.Equal(source, reopened.Source);
             Assert.Equal("ready", reopened.Inspect().State);
         }
+    }
+
+    [Fact]
+    public async Task OlderRuntimeNeedsExplicitRepairBeforeLoading()
+    {
+        using var fixture = new Fixture();
+        var service = fixture.Service();
+        await service.InstallAsync(Network);
+        var previous = service.RequireReady();
+        var path = Path.Combine(previous, "installation.json");
+        var installed = JsonSerializer.Deserialize<BrowserInstallation>(await File.ReadAllTextAsync(path))!;
+        await File.WriteAllTextAsync(path, JsonSerializer.Serialize(installed with { Version = "152.0.6" }));
+
+        var upgraded = fixture.Service();
+        Assert.Equal("incompatible", Assert.Throws<BrowserComponentException>(() => upgraded.RequireReady()).Code);
+        Assert.Equal(1, fixture.Downloads);
+        await upgraded.InstallAsync(Network);
+        Assert.NotEqual(previous, upgraded.RequireReady());
+        Assert.False(Directory.Exists(previous));
     }
 
     [Fact]
@@ -93,8 +132,8 @@ public sealed class BrowserComponentTests
 
     [Theory]
     [InlineData("../escape")]
-    [InlineData("runtimes/win-x64/native/../../escape")]
-    [InlineData("runtimes/win-x64/native/libcef.dll")]
+    [InlineData("CEF/win-x64/../../escape")]
+    [InlineData("CEF/win-x64/libcef.dll")]
     public async Task VerifiedArchivesStillRejectUnsafeAndDuplicateEntries(string name)
     {
         using var fixture = new Fixture(name);

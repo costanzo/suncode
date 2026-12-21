@@ -27,7 +27,7 @@ SOFTWARE.
 ---
 
 CefGlue.Next.Core, CefGlue.Next.Common, CefGlue.Next.Common.Shared,
-and CefGlue.Next.BrowserProcess.Core 152.7977.831
+and CefGlue.Next.BrowserProcess.Core 158.8127.108
 https://github.com/Deon-Berlin/CefGlue
 
 MIT License

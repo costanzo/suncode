@@ -3,8 +3,6 @@ using Avalonia.Controls.Documents;
 using LiveMarkdown.Avalonia;
 using Markdig;
 using Markdig.Extensions.Mathematics;
-using Markdig.Extensions.TaskLists;
-using Markdig.Syntax;
 using RaTeX;
 
 namespace SunCode.Desktop.Controls;
@@ -26,8 +24,7 @@ internal static class MarkdownRendering
             MarkdownNode.Edit(nodes => nodes.Register<MathInlineNode>().Register<ScrollableMathBlockNode>());
         else
             MarkdownNode.Edit(nodes => nodes.Register<SourceMathInlineNode>().Register<SourceMathBlockNode>());
-        MarkdownNode.Edit(nodes => nodes.Register<DesktopMermaidBlockNode>()
-            .Unregister<ListBlockNode>().Register<DesktopListBlockNode>());
+        MarkdownNode.Register<DesktopMermaidBlockNode>();
         AsyncImageLoader.DefaultDecoders = [SvgImageDecoder.Shared, DefaultBitmapDecoder.Shared];
         return mathAvailable;
     }
@@ -47,34 +44,6 @@ internal static class MarkdownRendering
     }
 }
 
-internal sealed class DesktopListBlockNode : BlockNode<ListBlock>
-{
-    private readonly ListBlockNode _node = new();
-    public override Control Control => _node.Control;
-
-    protected override bool UpdateCore(DocumentNode documentNode, ListBlock list,
-        in ObservableStringBuilderChangedEventArgs change, CancellationToken cancellationToken)
-    {
-        if (_node.Update(documentNode, list, change, cancellationToken) == false) return false;
-        if (Control is not MarkdownListGrid grid) return true;
-
-        // The task checkbox is already inline. Match the marker to its own row so
-        // nested tasks do not hide a parent bullet or an ordered list number.
-        var tasksOnly = !list.IsOrdered && list.Count > 0;
-        foreach (var marker in grid.Children.OfType<TextBlock>())
-        {
-            var row = Grid.GetRow(marker);
-            var task = !list.IsOrdered && row < list.Count &&
-                list[row] is ListItemBlock { Count: > 0 } item &&
-                item[0] is ParagraphBlock { Inline.FirstChild: TaskList };
-            marker.IsVisible = !task;
-            tasksOnly &= task;
-        }
-        grid.Classes.Set("tasks-only", tasksOnly);
-        return true;
-    }
-}
-
 internal sealed class ScrollableMathBlockNode : BlockNode<MathBlock>
 {
     private readonly MathBlockNode _node = new();
@@ -89,6 +58,10 @@ internal sealed class ScrollableMathBlockNode : BlockNode<MathBlock>
             Content = _node.Control
         };
     }
+
+    public override IEnumerable<MarkdownTextBlock> EnumerateTextBlocks() => _node.EnumerateTextBlocks();
+
+    protected override void ReleaseChildren() => _node.Release();
 
     protected override bool UpdateCore(DocumentNode documentNode, MathBlock math,
         in ObservableStringBuilderChangedEventArgs change, CancellationToken cancellationToken) =>
@@ -120,6 +93,7 @@ internal sealed class SourceMathBlockNode : BlockNode<MathBlock>
     protected override bool UpdateCore(DocumentNode documentNode, MathBlock math,
         in ObservableStringBuilderChangedEventArgs change, CancellationToken cancellationToken)
     {
+        _source.SourceSpan = math.Span;
         _source.Text = math.Lines.ToString();
         return true;
     }

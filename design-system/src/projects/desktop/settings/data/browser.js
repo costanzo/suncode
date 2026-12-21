@@ -7,11 +7,11 @@ export const browserSources = {
   },
 };
 export const browserTargets = {
-  windows: { label: "Windows x64", package: "chromiumembeddedframework.runtime.win-x64" },
+  windows: { label: "Windows x64", package: "cef.runtime.win-x64" },
   macos: { label: "macOS ARM64", package: "cef.runtime.osx-arm64" },
   linux: { label: "Linux x64", package: "cef.runtime.linux-x64" },
 };
-export const browserVersion = "156.0.15";
+export const browserVersion = "158.0.7";
 export const browserExampleHash =
   "f8d5a013ab092cbc2b8b8ea34df78623aad076ff1d0839d1ef18f817806f72a3";
 export const browserScenarios = [

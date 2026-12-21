@@ -75,18 +75,19 @@ internal static class BrowserComponentInstaller
     {
         // Reuse the bounded ZIP parser's path, duplicate, symlink and size checks.
         await PowerShellInstaller.ExtractAsync(archive, raw, token).ConfigureAwait(false);
-        Directory.CreateDirectory(destination);
-        if (package.Target.StartsWith("win-", StringComparison.Ordinal))
+        // Both staging directories share a volume. CEF 158 puts Windows files together
+        // and Linux libraries next to Resources. The host expects a single runtime root.
+        var native = Path.Combine(raw, "CEF", package.Target);
+        var linux = package.Target.StartsWith("linux-", StringComparison.Ordinal);
+        var resources = linux ? Path.Combine(native, "Resources") : native;
+        if (!Directory.Exists(resources)) throw new BrowserComponentException("package_invalid");
+        Directory.Move(resources, destination);
+        if (linux)
         {
-            CopyTree(Path.Combine(raw, "runtimes", package.Target, "native"), destination);
-            CopyTree(Path.Combine(raw, "CEF", package.Target), destination);
+            foreach (var file in Directory.GetFiles(native))
+                File.Move(file, Path.Combine(destination, Path.GetFileName(file)));
         }
-        else
-        {
-            CopyTree(Path.Combine(raw, "CEF", package.Target, "Release"), destination);
-            CopyTree(Path.Combine(raw, "CEF", package.Target, "Resources"), destination);
-        }
-        File.Copy(Path.Combine(raw, "LICENSE.txt"), Path.Combine(destination, "LICENSE.txt"), false);
+        File.Move(Path.Combine(raw, "LICENSE.txt"), Path.Combine(destination, "LICENSE.txt"));
         foreach (var required in new[] { package.Library, "icudtl.dat", "resources.pak", "locales/en-US.pak" })
             if (!File.Exists(Path.Combine(destination, required))) throw new BrowserComponentException("package_invalid");
         var files = new List<BrowserInstalledFile>();
@@ -99,16 +100,5 @@ internal static class BrowserComponentInstaller
         }
         var manifest = new BrowserInstallation(package.Target, package.Version, package.Sha256, files.ToArray());
         await File.WriteAllTextAsync(Path.Combine(destination, "installation.json"), JsonSerializer.Serialize(manifest), token).ConfigureAwait(false);
-    }
-
-    private static void CopyTree(string source, string target)
-    {
-        if (!Directory.Exists(source)) throw new BrowserComponentException("package_invalid");
-        foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
-        {
-            var output = Path.Combine(target, Path.GetRelativePath(source, file));
-            Directory.CreateDirectory(Path.GetDirectoryName(output)!);
-            File.Copy(file, output, false);
-        }
     }
 }
