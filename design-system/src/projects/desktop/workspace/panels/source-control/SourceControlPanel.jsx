@@ -1,55 +1,97 @@
-import { useState } from "react";
-
+import { useEffect, useRef, useState } from "react";
 import { Icon } from "../../../../../shared/Icon.jsx";
-
-import { ContextUsage } from "../../shared/ContextUsage.jsx";
+import { repositoryBranch, repositoryChanges } from "../../data/review.js";
+import { comparisonsByRange, gitScopes } from "../../diff-reviewer/data.js";
 import { IconButton } from "../../shared/IconButton.jsx";
-import { TurnChangeSummary } from "../../shared/TurnChangeSummary.jsx";
-import { changes, diffLines } from "../../data/review.js";
+import { DiffPanelBody } from "./DiffPanelBody.jsx";
+import { openReviewer } from "./reviewer.js";
+import { gitPatch, unifiedDiff } from "./unifiedDiff.js";
+
+const statusMessages = {
+  loading: "Reading repository changes...",
+  "not-repository": "This project is not inside a Git repository.",
+  error: "Git could not read this repository. Refresh to retry.",
+};
+
+function filteredFiles(scope, filter) {
+  const query = filter.toLowerCase();
+  return repositoryChanges.filter(
+    (file) => (scope === "all" || file[scope]) && file.path.toLowerCase().includes(query),
+  );
+}
 
 export function SourceControlPanel({
   onClose,
+  onOpenReviewer = openReviewer,
   standalone = false,
   clean = false,
   state = "changed",
-  changeSet = changes,
 }) {
-  const unavailable = ["loading", "not-repository", "error"].includes(state);
-  const message = {
-    loading: "Reading repository changes...",
-    "not-repository": "This project is not inside a Git repository.",
-    error: "Git could not read this repository. Refresh to retry.",
-    binary: "Binary files cannot be displayed as text.",
-    limited: "This diff exceeds the reading limit.",
-  }[state];
+  const [status, setStatus] = useState(state);
   const [scope, setScope] = useState("all");
-  const [selectedPath, setSelectedPath] = useState(
-    () => changeSet[1]?.path ?? changeSet[0]?.path ?? "",
-  );
   const [filter, setFilter] = useState("");
-  const filtered = (clean || unavailable ? [] : changeSet).filter((change) => {
-    const matchesScope = scope === "all" || (scope === "staged" ? change.staged : change.unstaged);
-    return matchesScope && change.path.toLowerCase().includes(filter.toLowerCase());
-  });
-  const selected = filtered.find((change) => change.path === selectedPath) ?? filtered[0] ?? null;
+  const [selectedPath, setSelectedPath] = useState(
+    () =>
+      (state === "binary" ? repositoryChanges.find((file) => file.binary) : repositoryChanges[0])
+        .path,
+  );
+  const refreshTimer = useRef(null);
+  useEffect(() => () => clearTimeout(refreshTimer.current), []);
+
+  const unavailable = Boolean(statusMessages[status]);
+  const files = clean || unavailable ? [] : filteredFiles(scope, filter);
+  // The list shows repository status. The selected patch and its stats use the chosen range.
+  const selected = files.length
+    ? comparisonsByRange[scope].find((file) => file.path === selectedPath)
+    : null;
+  const limited = status === "limited" && selected?.path === repositoryChanges[0].path;
+  const lines = limited ? [] : unifiedDiff(selected);
+  let message = statusMessages[status];
+  if (!message && !files.length) {
+    message = filter
+      ? "No changed files match this filter."
+      : scope === "all"
+        ? "Working tree clean."
+        : `No ${scope} changes.`;
+  }
+  if (limited) message = "This diff exceeds the reading limit.";
+  const preview = clean ? "clean" : limited || status === "status-limited" ? status : undefined;
+
+  function updateSelection(nextScope, nextFilter) {
+    const nextFiles = filteredFiles(nextScope, nextFilter);
+    setScope(nextScope);
+    setFilter(nextFilter);
+    setSelectedPath(
+      nextFiles.find((file) => file.path === selectedPath)?.path ?? nextFiles[0]?.path,
+    );
+  }
+
+  function refresh() {
+    clearTimeout(refreshTimer.current);
+    setStatus("loading");
+    refreshTimer.current = setTimeout(() => {
+      setStatus(state === "error" || state === "loading" ? "changed" : state);
+    }, 450);
+  }
+
   return (
-    <section className={`workspace-drawer workspace-git ${standalone ? "is-standalone" : ""}`}>
+    <section
+      className={`workspace-drawer workspace-git ${standalone ? "is-standalone" : ""}`}
+      aria-label="Source control"
+    >
       <header>
         <Icon className="workspace-git-icon" name="git" size={16} />
-        <strong>{unavailable ? "Source control" : "main"}</strong>
+        <strong>{unavailable ? "Source control" : repositoryBranch}</strong>
         <span className="workspace-git-divider" aria-hidden="true" />
-        <div className="workspace-scope">
-          {[
-            ["all", "All"],
-            ["staged", "Staged"],
-            ["unstaged", "Unstaged"],
-          ].map(([value, label]) => (
+        <div className="workspace-scope" role="group" aria-label="Git range">
+          {gitScopes.map(([value, label]) => (
             <button
               key={value}
               type="button"
               disabled={unavailable}
+              aria-pressed={scope === value}
               className={scope === value ? "is-selected" : ""}
-              onClick={() => setScope(value)}
+              onClick={() => updateSelection(value, filter)}
             >
               {label}
             </button>
@@ -57,42 +99,31 @@ export function SourceControlPanel({
         </div>
         <input
           value={filter}
-          onChange={(event) => setFilter(event.target.value)}
+          onChange={(event) => updateSelection(scope, event.target.value)}
           placeholder="Filter changed files"
           aria-label="Filter changed files"
           disabled={unavailable}
         />
-        <IconButton icon="refresh" label="Refresh Git status" onClick={() => setFilter("")} />
-        <button
-          type="button"
-          className="workspace-icon-button"
-          title="Open Diff Reviewer"
-          aria-label="Open Diff Reviewer"
+        <IconButton icon="refresh" label="Refresh Git status" onClick={refresh} />
+        <IconButton
+          icon="expand"
+          label="Open Diff Reviewer"
           disabled={unavailable}
           onClick={() =>
-            window.open(
-              "?reviewSource=git#/projects/desktop/workspace/diff-reviewer",
-              "_blank",
-              "noopener,noreferrer",
-            )
+            onOpenReviewer({
+              standalone,
+              source: "git",
+              path: selected?.path,
+              scope,
+              preview,
+            })
           }
-        >
-          <Icon name="expand" size={15} />
-        </button>
+        />
         <IconButton
           icon="copy"
           label="Copy patch"
-          disabled={unavailable || clean || state === "binary" || state === "limited"}
-          onClick={() =>
-            navigator.clipboard?.writeText(
-              diffLines
-                .map(
-                  (line) =>
-                    `${line.kind === "addition" ? "+" : line.kind === "deletion" ? "-" : " "}${line.text}`,
-                )
-                .join("\n"),
-            )
-          }
+          disabled={!lines.length}
+          onClick={() => navigator.clipboard?.writeText(gitPatch(selected, lines))}
         />
         <IconButton
           icon="close"
@@ -101,71 +132,17 @@ export function SourceControlPanel({
           disabled={!onClose}
         />
       </header>
-      <div className="workspace-git-body">
-        <div className="workspace-change-list">
-          <div className="workspace-drawer-label">
-            {filtered.length} {filtered.length === 1 ? "file" : "files"}
-          </div>
-          {filtered.map((change) => (
-            <button
-              key={change.path}
-              type="button"
-              className={selected?.path === change.path ? "is-selected" : ""}
-              onClick={() => setSelectedPath(change.path)}
-            >
-              <b className={`workspace-change-status is-${change.kind}`}>{change.status}</b>
-              <span>
-                <code>{change.path}</code>
-                {change.oldPath && <small>from {change.oldPath}</small>}
-              </span>
-              <small>
-                +{change.additions} -{change.deletions}
-              </small>
-            </button>
-          ))}
-          {!filtered.length && !clean && !unavailable && (
-            <div className="workspace-change-empty">No changed files match this filter.</div>
-          )}
-        </div>
-        <div className="workspace-diff">
-          {selected && state !== "binary" && state !== "limited" ? (
-            <>
-              <div className="workspace-diff-heading">
-                <code>{selected.path}</code>
-                <span>
-                  <b>+{selected.additions}</b> <i>-{selected.deletions}</i>
-                </span>
-              </div>
-              <pre aria-label={`Diff for ${selected.path}`}>
-                {diffLines.map((line, index) => (
-                  <span
-                    key={`${line.kind}-${index}`}
-                    className={`workspace-diff-line diff-${line.kind}`}
-                  >
-                    <span>{line.oldLine}</span>
-                    <span>{line.newLine}</span>
-                    <i aria-hidden="true" />
-                    <code>
-                      {line.kind === "addition"
-                        ? "+"
-                        : line.kind === "deletion"
-                          ? "-"
-                          : line.kind === "hunk"
-                            ? ""
-                            : " "}
-                      {line.text}
-                    </code>
-                  </span>
-                ))}
-              </pre>
-            </>
-          ) : (
-            <div className="workspace-diff-empty" role="status">
-              {message || (clean ? "Working tree clean." : "No changed files match this filter.")}
-            </div>
-          )}
-        </div>
-      </div>
+      <DiffPanelBody
+        showCount
+        statusLimited={status === "status-limited"}
+        files={files}
+        selected={selected}
+        onSelect={setSelectedPath}
+        lines={lines}
+        message={message}
+        loading={status === "loading"}
+        limited={limited}
+      />
     </section>
   );
 }

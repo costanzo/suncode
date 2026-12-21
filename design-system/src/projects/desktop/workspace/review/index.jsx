@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { PageHeader, Section } from "../../../../shared/PagePrimitives.jsx";
 import { WorkspaceGuideState } from "../WorkspaceGuide.jsx";
-import { ReviewPanel } from "../panels/review/index.js";
+import { ReviewExample } from "./ReviewExample.jsx";
 import { FailureNavigationSpecimen } from "./FailureNavigationSpecimen.jsx";
 import { QuestionWindowSpecimen } from "./QuestionWindowSpecimen.jsx";
 import { TodoLifecycleSpecimen } from "./TodoLifecycleSpecimen.jsx";
@@ -22,7 +22,7 @@ const reviewGuides = {
       logic: [
         "No primary session is selected in the project.",
         "Session-scoped context usage is intentionally hidden until selection exists.",
-        "Selecting a session restores the context window row and its live values.",
+        "Selecting a session restores the context row. It shows Unavailable until usage is known.",
       ],
     },
   },
@@ -30,18 +30,34 @@ const reviewGuides = {
     tabs: {
       actions: [
         "Start a turn from Conversation when the session is ready.",
-        "Use this state to confirm no process is currently consuming authority.",
-        "Review the session status again after submitting a message.",
+        "Expand Context window to see input, output and cached tokens.",
+        "Inspect any retained changes and TODO items from the last turn.",
       ],
       style: [
         "The heading uses a 14px title and a muted 7px status point.",
-        "The empty panel centers a 22px activity icon with 12px title text.",
+        "The idle card centers a 22px activity icon and a short instruction.",
         "The review column is 312px wide with 14px top and 12px side padding.",
       ],
       logic: [
         "No turn is active and no approval or question is waiting.",
         "The agent can accept a new turn without requiring recovery.",
-        "The panel intentionally hides turn changes when there is no active process.",
+        "Changes and TODOs remain visible whenever the latest turn has them.",
+      ],
+    },
+  },
+  newSession: {
+    tabs: {
+      actions: [
+        "Expand Context window to check which token counts are available.",
+        "Send the first message from Conversation.",
+      ],
+      style: [
+        "An empty bar and dashes mark unavailable usage.",
+        "The idle card appears below the context row.",
+      ],
+      logic: [
+        "The session has no previous turn, changes or TODOs.",
+        "The percentage uses input tokens divided by the model context limit. Output and cache counts are listed separately.",
       ],
     },
   },
@@ -55,11 +71,11 @@ const reviewGuides = {
       style: [
         "The process and TODO cards use 11px internal padding, 7px gaps, and 6px corners.",
         "The active status point uses an accent color with a 3px aura and 1.4s pulse.",
-        "No-change copy remains secondary and does not compete with the active heading.",
+        "The context bar turns amber at 75% and red at 90%.",
       ],
       logic: [
         "A turn is running but has not produced file changes yet.",
-        "The TODO projection stays visible through the turn's terminal outcome until the next turn starts.",
+        "Only a nonempty TODO list appears. Starting a new turn clears the previous list.",
         "The state can transition to running-with-changes or a terminal outcome.",
       ],
     },
@@ -69,7 +85,7 @@ const reviewGuides = {
       actions: [
         "Track the active process, model, latest activity, and current TODO items.",
         "Expand CHANGES to inspect the files modified by the current turn.",
-        "Use the checkpoint action when the turn exposes an undoable boundary.",
+        "Select a file to open that turn’s diff at the selected path.",
       ],
       style: [
         "Running uses the accent status point and a 1.4s pulse animation.",
@@ -78,8 +94,8 @@ const reviewGuides = {
       ],
       logic: [
         "The agent owns an active turn and is still producing work.",
-        "Changes are summarized separately from the process card and update in place.",
-        "A completed turn removes the live marker and keeps the summary actionable.",
+        "Changes come from the turn’s retained edits, independently of the current Git working tree.",
+        "When the turn ends, the LIVE marker disappears and the files remain selectable.",
       ],
     },
   },
@@ -91,9 +107,9 @@ const reviewGuides = {
         "Continue in Conversation when the active turn resumes automatically.",
       ],
       style: [
-        "Compaction uses the same 7px status point as other active states, with a steel tone and 1.6s pulse.",
-        "The process card uses 11px padding, 7px gaps, and a 6px corner radius.",
-        "Turn and progress metadata use 9px monospace text. The current TODO list stays visible.",
+        "A green status point pulses beside Compacting context.",
+        "The process card and LIVE marker disappear while compacting.",
+        "Existing changes and TODOs remain visible.",
       ],
       logic: [
         "The current turn remains active while earlier messages are reduced to fit the model context budget.",
@@ -106,18 +122,31 @@ const reviewGuides = {
     tabs: {
       actions: [
         "Read the operation scope before selecting Allow once, Deny, or Allow for session.",
-        "Use Allow once for a single execution with narrow authority.",
+        "Allow once covers this command. Allow for session enables Full Control for the session.",
         "Deny stops the pending continuation without running the operation.",
       ],
       style: [
-        "Approval uses the warning token and a 1.6s pulsing status point.",
+        "An active turn keeps the running heading. A pending request without an active turn shows Awaiting input.",
         "The approval card uses 11px padding, 9px gaps, and a warning-tinted surface.",
         "Primary and danger actions are full-width or grouped with equal 30px control height.",
       ],
       logic: [
         "The turn is suspended before an authority-requiring operation executes.",
-        "Approval is durable and scoped; it does not grant unrelated operations.",
+        "Full Control can authorize later file writes, shell commands and network operations in this session.",
         "The agent resumes only after an explicit decision is recorded.",
+      ],
+    },
+  },
+  fullControl: {
+    tabs: {
+      actions: ["Choose Turn off to restore individual approval checks for future operations."],
+      style: [
+        "An amber banner sits above the review queue and changes.",
+        "The Turn off button remains available while Full Control is enabled.",
+      ],
+      logic: [
+        "Allow for session enables Full Control for this session only.",
+        "Browser and computer input still have their own approval checks.",
       ],
     },
   },
@@ -129,12 +158,12 @@ const reviewGuides = {
         "Submit the answer to resume the suspended turn or skip the question.",
       ],
       style: [
-        "Waiting for answer uses a success-colored 7px point with a 1.8s pulse.",
+        "Awaiting input uses a green status point when there is no active turn.",
         "The question window starts at 840 × 640px and fits within the available viewport.",
         "The header and actions stay visible while the question list scrolls independently.",
       ],
       logic: [
-        "The agent needs user input before it can choose the next action.",
+        "Answer at least one question to enable Submit answers. Skip remains available without an answer.",
         "Both surfaces share option selections and custom text. Closing or pressing Escape retains the draft.",
         "Submitting or skipping resolves the question and resumes turn orchestration.",
       ],
@@ -145,17 +174,17 @@ const reviewGuides = {
       actions: [
         "Activate the failure summary to open its provider call and focus the error details.",
         "Send a new message from the composer to continue after correcting the issue.",
-        "Inspect Source Control separately to review any changes made before failure.",
+        "Open a file in CHANGES to review edits made before the failure.",
       ],
       style: [
         "Failure uses the danger token with a static status point and danger-tinted surface.",
         "The failure card uses 11px padding, 9px gaps, and a 1px danger border.",
-        "Reason and turn metadata use 9px monospace labels with right-aligned values.",
+        "The summary shows a provider and model when available, up to three lines of error text and a link to the request.",
       ],
       logic: [
         "The turn ended before completion and no further tool calls will run.",
         "A failure is terminal for this turn but does not delete the session.",
-        "Temporary provider failures are retried automatically before the turn fails; existing history and any safe checkpoint remain inspectable.",
+        "Request details may be unavailable when no provider call matches the failure.",
       ],
     },
   },
@@ -169,63 +198,87 @@ export function WorkspaceReviewPage() {
       title: "No session selected",
       description: "The project is open, but no session is selected for inspection.",
       side: "right",
-      content: <ReviewPanel standalone state="no-session" />,
+      content: <ReviewExample state="no-session" />,
+    },
+    {
+      id: "newSession",
+      title: "New session",
+      description: "No usage or turn data has arrived.",
+      side: "left",
+      content: <ReviewExample state="idle" hasHistory={false} />,
     },
     {
       id: "idle",
       title: "Idle",
       description: "No turn is active and the agent is ready for a new instruction.",
       side: "right",
-      content: <ReviewPanel standalone state="idle" />,
+      content: <ReviewExample state="idle" changes={[]} todos={[]} />,
     },
     {
       id: "runningNoChanges",
       title: "Running · no changes",
       description: "The agent is working but has not changed a file yet.",
       side: "left",
-      content: <ReviewPanel standalone state="running-no-changes" />,
+      content: (
+        <ReviewExample
+          state="running-no-changes"
+          usage={{ input: 825_754, output: 1_284, cached: 12_160 }}
+        />
+      ),
     },
     {
       id: "running",
       title: "Running",
       description: "The active turn has process activity and file changes.",
       side: "right",
-      content: <ReviewPanel standalone state="running" />,
+      content: <ReviewExample state="running" />,
     },
     {
       id: "compacting",
       title: "Compacting context",
       description: "Earlier conversation context is being summarized before the next model call.",
       side: "left",
-      content: <ReviewPanel standalone state="compacting" />,
+      content: (
+        <ReviewExample
+          state="compacting"
+          usage={{ input: 980_582, output: 1_284, cached: 12_160 }}
+        />
+      ),
     },
     {
       id: "approval",
       title: "Waiting for approval",
       description: "A sensitive operation is paused for an explicit decision.",
       side: "left",
-      content: <ReviewPanel standalone state="approval" />,
+      content: <ReviewExample state="approval" />,
+    },
+    {
+      id: "fullControl",
+      title: "Full Control enabled",
+      description: "The session can authorize further operations until Full Control is turned off.",
+      side: "left",
+      content: <ReviewExample state="running" fullControl />,
     },
     {
       id: "question",
       title: "Waiting for answer",
       description: "The agent needs a choice or custom input to continue.",
       side: "right",
-      content: <ReviewPanel standalone state="question" />,
+      content: <ReviewExample state="question" pendingWithoutTurn />,
     },
     {
       id: "failed",
       title: "Turn failed",
       description: "The current turn stopped before completion.",
       side: "left",
-      content: <ReviewPanel standalone state="failed" />,
+      content: <ReviewExample state="failed" />,
     },
   ];
   return (
     <>
       <PageHeader
         title="Review"
-        description="Agent progress, current-turn todos, approval decisions, questions, checkpoints, and undo entry points."
+        description="Agent progress, token usage, approval decisions, questions, turn changes, failures and TODOs."
       />
       <Section
         id="todo-lifecycle"

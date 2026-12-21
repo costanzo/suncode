@@ -40,7 +40,6 @@ export function QuestionFields({
           </legend>
           <p className="workspace-question-instruction">
             {question.multiple ? "Choose all that apply" : "Choose one answer"}
-            {question.custom && (question.multiple ? " or add your own." : ", or write your own.")}
           </p>
           <div className="workspace-question-options">
             {question.options.map((option) => {

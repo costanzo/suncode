@@ -11,59 +11,65 @@ export function SettingsNav({
   setProvidersExpanded,
   agentCatalog,
 }) {
+  const renderAgents = (item) => (
+    <div key={item.id} className="settings-nav-models">
+      <button
+        type="button"
+        className={`settings-nav-item settings-nav-parent ${page === "agents" ? "is-selected" : ""}`}
+        aria-current={page === "agents" ? "page" : undefined}
+        aria-label={`${agentsExpanded ? "Collapse" : "Expand"} agents`}
+        aria-expanded={agentsExpanded}
+        aria-controls="settings-agent-list"
+        onClick={() => {
+          setPage("agents");
+          setAgentsExpanded((expanded) => !expanded);
+        }}
+      >
+        <Icon name={item.icon} size={15} />
+        <span>{item.label}</span>
+        <Icon
+          name="chevron-right"
+          size={13}
+          className={`settings-nav-chevron ${agentsExpanded ? "is-rotated" : ""}`}
+        />
+      </button>
+      {agentsExpanded && (
+        <div className="settings-provider-list" id="settings-agent-list">
+          {agentCatalog.map((agent) => (
+            <button
+              key={agent.id}
+              type="button"
+              aria-current={page === `agent:${agent.id}` ? "page" : undefined}
+              className={`settings-nav-item settings-nav-provider ${page === `agent:${agent.id}` ? "is-selected" : ""}`}
+              onClick={() => setPage(`agent:${agent.id}`)}
+            >
+              <span>{agent.displayName}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
   return (
     <aside className="settings-nav">
       <nav aria-label="Settings sections">
         <div className="settings-nav-list">
-          {navItems.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              aria-current={page === item.id ? "page" : undefined}
-              className={`settings-nav-item ${page === item.id ? "is-selected" : ""}`}
-              onClick={() => setPage(item.id)}
-            >
-              <Icon name={item.icon} size={15} />
-              <span>{item.label}</span>
-            </button>
-          ))}
-          <div className="settings-nav-models">
-            <button
-              type="button"
-              className={`settings-nav-item settings-nav-parent ${page === "agents" ? "is-selected" : ""}`}
-              aria-current={page === "agents" ? "page" : undefined}
-              aria-label={`${agentsExpanded ? "Collapse" : "Expand"} agents`}
-              aria-expanded={agentsExpanded}
-              aria-controls="settings-agent-list"
-              onClick={() => {
-                setPage("agents");
-                setAgentsExpanded((expanded) => !expanded);
-              }}
-            >
-              <Icon name="agent" size={15} />
-              <span>Agents</span>
-              <Icon
-                name="chevron-right"
-                size={13}
-                className={`settings-nav-chevron ${agentsExpanded ? "is-rotated" : ""}`}
-              />
-            </button>
-            {agentsExpanded && (
-              <div className="settings-provider-list" id="settings-agent-list">
-                {agentCatalog.map((agent) => (
-                  <button
-                    key={agent.id}
-                    type="button"
-                    aria-current={page === `agent:${agent.id}` ? "page" : undefined}
-                    className={`settings-nav-item settings-nav-provider ${page === `agent:${agent.id}` ? "is-selected" : ""}`}
-                    onClick={() => setPage(`agent:${agent.id}`)}
-                  >
-                    <span>{agent.displayName}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+          {navItems.map((item) =>
+            item.id === "agents" ? (
+              renderAgents(item)
+            ) : (
+              <button
+                key={item.id}
+                type="button"
+                aria-current={page === item.id ? "page" : undefined}
+                className={`settings-nav-item ${page === item.id ? "is-selected" : ""}`}
+                onClick={() => setPage(item.id)}
+              >
+                <Icon name={item.icon} size={15} />
+                <span>{item.label}</span>
+              </button>
+            ),
+          )}
           <div className="settings-nav-models">
             <button
               type="button"

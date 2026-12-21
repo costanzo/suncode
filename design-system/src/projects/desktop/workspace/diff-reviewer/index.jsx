@@ -2,18 +2,51 @@ import { useState } from "react";
 import { PageHeader, Section } from "../../../../shared/PagePrimitives.jsx";
 import { DiffReviewerWindow } from "./DiffReviewerWindow.jsx";
 import "../styles/diff-reviewer.css";
-import { Icon } from "../../../../shared/Icon.jsx";
-import { comparisons } from "./data.js";
+import { TurnDiffPanel } from "../panels/source-control/index.js";
+import { gitScopes } from "./data.js";
+
+const commonPreviews = [
+  ["ready", "Changes"],
+  ["loading", "Loading"],
+  ["error", "Read failure"],
+  ["binary", "Binary file"],
+];
+const turnPreviews = [...commonPreviews, ["no-text", "No textual changes"]];
+const previewOptions = {
+  turn: [...turnPreviews, ["clean", "Empty or expired"], ["unselected", "No selection"]],
+  git: [
+    ...commonPreviews,
+    ["deep", "Deep paths"],
+    ["clean", "No changes"],
+    ["unselected", "No selection"],
+    ["limited", "Diff reading limit"],
+    ["status-limited", "File list reading limit"],
+  ],
+};
+
+function initialReview() {
+  const query = new URLSearchParams(window.location.search);
+  const source = query.get("reviewSource") === "turn" ? "turn" : "git";
+  const preview =
+    previewOptions[source].find(([value]) => value === query.get("preview"))?.[0] ?? "ready";
+  const scope = gitScopes.find(([value]) => value === query.get("scope"))?.[0] ?? "all";
+  return {
+    source,
+    preview,
+    scope,
+    path: query.get("path"),
+    turnId: query.get("turnId") ?? undefined,
+  };
+}
 
 export function DiffReviewerPage() {
-  const [preview, setPreview] = useState("ready");
+  const [review, setReview] = useState(initialReview);
+  const { source, preview, scope, path, turnId } = review;
   const [platform, setPlatform] = useState("macos");
   const [constrained, setConstrained] = useState(false);
   const [open, setOpen] = useState(true);
-  const [source, setSource] = useState(() =>
-    new URLSearchParams(window.location.search).get("reviewSource") === "turn" ? "turn" : "git",
-  );
   const [entryOpen, setEntryOpen] = useState(true);
+  const [entryState, setEntryState] = useState("ready");
   return (
     <>
       <PageHeader
@@ -27,7 +60,7 @@ export function DiffReviewerPage() {
             <select
               value={source}
               onChange={(event) => {
-                setSource(event.target.value);
+                setReview({ source: event.target.value, preview: "ready" });
                 setOpen(true);
               }}
             >
@@ -40,20 +73,11 @@ export function DiffReviewerPage() {
             <select
               value={preview}
               onChange={(event) => {
-                setPreview(event.target.value);
+                setReview({ source, preview: event.target.value, turnId });
                 setOpen(true);
               }}
             >
-              {[
-                ["ready", "Changes"],
-                ["deep", "Deep paths"],
-                ["loading", "Loading"],
-                ["error", "Read failure"],
-                ["clean", "No changes"],
-                ["unselected", "No selection"],
-                ["binary", "Binary file"],
-                ["limited", "Reading limit"],
-              ].map(([value, label]) => (
+              {previewOptions[source].map(([value, label]) => (
                 <option key={value} value={value}>
                   {label}
                 </option>
@@ -81,9 +105,15 @@ export function DiffReviewerPage() {
             <DiffReviewerWindow
               key={`${source}-${preview}`}
               initialState={preview}
+              initialScope={scope}
+              initialPath={path}
+              turnId={turnId}
               source={source}
               platform={platform}
-              onClose={() => setOpen(false)}
+              onClose={() => {
+                setOpen(false);
+                if (window.name === "suncode-diff-reviewer") window.close();
+              }}
             />
           ) : (
             <div className="diff-reviewer-reopen">
@@ -99,35 +129,31 @@ export function DiffReviewerPage() {
         </p>
       </Section>
       <Section title="Turn Diff entry" id="turn-diff-entry">
-        {entryOpen ? (
-          <div className="diff-reviewer-toolbar">
-            <Icon name="files" size={16} />
-            <strong>Turn changes</strong>
-            <span className="diff-reviewer-branch">{comparisons.length} files</span>
-            <button
-              type="button"
-              className="workspace-icon-button"
-              title="Open Diff Reviewer"
-              aria-label="Open Diff Reviewer"
-              onClick={() => {
-                const url = new URL(window.location.href);
-                url.searchParams.set("reviewSource", "turn");
-                url.hash = "/projects/desktop/workspace/diff-reviewer";
-                window.open(url.href, "_blank", "noopener,noreferrer");
+        <div className="diff-reviewer-preview-controls">
+          <label>
+            Drawer state{" "}
+            <select
+              value={entryState}
+              onChange={(event) => {
+                setEntryState(event.target.value);
+                setEntryOpen(true);
               }}
             >
-              <Icon name="expand" size={15} />
-            </button>
-            <button
-              type="button"
-              className="workspace-icon-button"
-              title="Close turn changes"
-              aria-label="Close turn changes"
-              onClick={() => setEntryOpen(false)}
-            >
-              <Icon name="close" size={15} />
-            </button>
-          </div>
+              {[...turnPreviews, ["empty", "Empty or expired"]].map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        {entryOpen ? (
+          <TurnDiffPanel
+            key={entryState}
+            standalone
+            state={entryState}
+            onClose={() => setEntryOpen(false)}
+          />
         ) : (
           <button
             type="button"
@@ -146,8 +172,9 @@ export function DiffReviewerPage() {
           </li>
           <li>
             Turn Diff’s expand action immediately before Close opens a separate reviewer for that
-            turn’s retained changes. Its headings are Before turn and After turn. Refresh reloads
-            the same historical turn. Changing turns or closing the project closes this reviewer.
+            turn’s retained SDK changes, even when Git is unavailable. The selected path carries
+            into the reviewer. Its headings are Before turn and After turn. Refresh reloads the same
+            historical turn. Changing turns or closing the project closes this reviewer.
           </li>
           <li>
             Binary files and PDF or Office documents show Cannot compare this file, with disabled

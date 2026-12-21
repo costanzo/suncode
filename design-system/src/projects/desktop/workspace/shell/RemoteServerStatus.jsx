@@ -1,11 +1,14 @@
-import { Icon } from "../../../../shared/Icon.jsx";
-
 /** Footer status for a configured Remote Server connection. */
-export function RemoteServerStatus({ configured = false, connected = false }) {
+export function RemoteServerStatus({
+  configured = false,
+  connected = false,
+  connecting = false,
+  showDetails = true,
+}) {
   if (!configured) return null;
 
-  const state = connected ? "connected" : "disconnected";
-  const label = connected ? "Remote Server connected" : "Remote Server disconnected";
+  const state = connected ? "connected" : connecting ? "connecting" : "disconnected";
+  const label = `Remote ${state}`;
 
   return (
     <span
@@ -14,9 +17,8 @@ export function RemoteServerStatus({ configured = false, connected = false }) {
       aria-label={label}
       title={label}
     >
-      <Icon name="server" size={12} />
       <i aria-hidden="true" />
-      <code>{connected ? "remote connected" : "remote disconnected"}</code>
+      {showDetails && <code>{label}</code>}
     </span>
   );
 }

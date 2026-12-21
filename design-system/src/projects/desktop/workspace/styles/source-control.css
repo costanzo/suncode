@@ -5,6 +5,9 @@
 }
 
 .workspace-git .workspace-change-list {
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
   background: var(--git-sidebar);
 }
 
@@ -75,9 +78,98 @@
   white-space: nowrap;
 }
 
-.workspace-change-empty {
-  padding: 24px 14px;
-  color: var(--text-secondary);
+.workspace-change-list > .workspace-drawer-label {
+  position: sticky;
+  top: 0;
+  display: flex;
+  justify-content: space-between;
+  background: var(--git-sidebar);
+}
+
+.workspace-change-list > .workspace-drawer-label span,
+.workspace-change-status.is-renamed,
+.workspace-git .workspace-change-status.is-modified {
+  color: var(--warning);
+}
+
+.workspace-git .workspace-change-status.is-added,
+.workspace-change-status.is-untracked,
+.workspace-git .workspace-diff-heading b {
+  color: var(--success);
+}
+
+.workspace-git .workspace-diff {
+  position: relative;
+  min-height: 0;
+}
+
+.workspace-diff-heading span {
+  display: flex;
+  gap: 10px;
+  margin-left: 10px;
+}
+
+.workspace-diff-line > span {
+  font-size: 10px;
+}
+
+.workspace-diff-heading + .workspace-diff-empty {
+  align-content: center;
+  gap: var(--space-2);
+  height: calc(100% - var(--control-sm));
+  min-height: 0;
+  padding: var(--space-3);
+}
+
+.workspace-diff-empty progress {
+  width: var(--workspace-diff-progress-width);
+  height: var(--workspace-diff-progress-height);
+  accent-color: var(--git-accent);
+}
+
+.workspace-diff-limit {
+  position: absolute;
+  inset: auto 0 0;
+  color: var(--warning);
+  background: var(--warning-surface);
   font-size: 11px;
-  line-height: 1.5;
+  line-height: var(--space-6);
+  text-align: center;
+}
+
+.workspace-git.workspace-turn-diff > header {
+  display: flex;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.workspace-turn-diff > header > strong {
+  font-family: var(--font-ui);
+}
+
+.workspace-git.workspace-turn-diff > header > span {
+  display: block;
+  margin-right: auto;
+  font: 11px var(--font-mono);
+  white-space: nowrap;
+}
+
+.workspace-turn-diff > header > .workspace-icon-button + .workspace-icon-button {
+  margin-left: calc(-1 * var(--space-1));
+}
+
+@media (max-width: 620px) {
+  .workspace-git.workspace-drawer.is-standalone {
+    height: var(--workspace-git-height);
+  }
+
+  .workspace-git .workspace-git-body {
+    grid-template-rows: minmax(0, 1fr) minmax(0, 2fr);
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .workspace-git .workspace-diff {
+    grid-row: 2;
+    grid-column: 1;
+  }
 }

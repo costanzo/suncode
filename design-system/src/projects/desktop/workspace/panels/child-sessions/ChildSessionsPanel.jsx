@@ -225,7 +225,7 @@ export function ChildSessionDetail({ child = childSessions[0], standalone = fals
                     <ul>
                       <li>Exclude child sessions from the primary Sessions list.</li>
                       <li>Expose child snapshots through read-only detail surfaces.</li>
-                      <li>Keep delegated checkpoints scoped to the child session.</li>
+                      <li>Keep each child session’s turn history separate.</li>
                     </ul>
                   </>
                 )}

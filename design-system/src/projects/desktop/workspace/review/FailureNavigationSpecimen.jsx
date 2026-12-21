@@ -38,6 +38,8 @@ export function FailureNavigationSpecimen() {
       <ReviewPanel
         standalone
         state="failed"
+        changes={[]}
+        todos={[]}
         onInspectFailure={inspect}
         inspectingFailure={drawer === "loading"}
       />

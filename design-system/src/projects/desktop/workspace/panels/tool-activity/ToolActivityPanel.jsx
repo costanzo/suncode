@@ -2,9 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { Icon } from "../../../../../shared/Icon.jsx";
 
-import { ContextUsage } from "../../shared/ContextUsage.jsx";
 import { IconButton } from "../../shared/IconButton.jsx";
-import { TurnChangeSummary } from "../../shared/TurnChangeSummary.jsx";
 
 const toolActivityTurns = [
   {
@@ -85,6 +83,32 @@ const completedToolActivityTurns = [
   },
 ];
 
+function buildTurn(state, tone, result, live) {
+  return [
+    {
+      id: "0198e82c",
+      title: "Turn 0198e82c",
+      preview: "Check the provider migration and verify the design system still builds.",
+      status: state,
+      tools: [{ title: "Run a shell command", state, tone, request: "vite build", result, live }],
+    },
+  ];
+}
+
+const activityByState = {
+  empty: [],
+  running: toolActivityTurns,
+  completed: completedToolActivityTurns,
+  approval: buildTurn("Waiting for approval", "approval", "Waiting for approval"),
+  build: buildTurn("Running", "running", "Command still running", [
+    "> vite build",
+    "transforming modules...",
+    "rendering chunks...",
+  ]),
+  denied: buildTurn("Denied", "danger", "Approval denied"),
+  stopped: buildTurn("Stopped", "danger", "Turn cancelled"),
+};
+
 export function ToolActivityPanel({
   onClose,
   standalone = false,
@@ -92,7 +116,7 @@ export function ToolActivityPanel({
   focusRequest,
 }) {
   const empty = state === "empty";
-  const turns = empty ? [] : state === "completed" ? completedToolActivityTurns : toolActivityTurns;
+  const turns = activityByState[state] ?? toolActivityTurns;
   const initialTurn = 0;
   const initialTool = state === "running" ? 1 : 0;
   const [selectedTurn, setSelectedTurn] = useState(initialTurn);

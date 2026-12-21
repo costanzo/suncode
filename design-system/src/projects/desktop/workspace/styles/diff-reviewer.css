@@ -114,8 +114,7 @@
   font: var(--diff-reviewer-caption-size) var(--font-mono);
   color: var(--diff-reviewer-warning);
 }
-.diff-reviewer-status.is-A,
-.diff-reviewer-status.is-untracked {
+.diff-reviewer-status.is-A {
   color: var(--diff-reviewer-added);
 }
 .diff-reviewer-status.is-D {
@@ -294,15 +293,13 @@
   color: var(--text-secondary);
   text-align: center;
 }
-.diff-reviewer-message strong {
-  color: var(--text);
-  font-size: var(--space-3);
+.diff-reviewer-message progress {
+  width: var(--workspace-diff-progress-width);
+  height: var(--workspace-diff-progress-height);
+  accent-color: var(--accent);
 }
 .diff-reviewer-message span {
-  font-size: var(--diff-reviewer-caption-size);
-}
-.diff-reviewer-message.is-error > .ds-icon {
-  color: var(--danger);
+  max-width: 420px;
 }
 .diff-reviewer-note {
   padding: var(--space-2) var(--space-3);

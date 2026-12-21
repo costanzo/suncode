@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "../../../../../components/universal/button/index.js";
 import {
   ModelDropdown,
@@ -8,11 +8,31 @@ import { Modal } from "../../../../../components/universal/modal/index.js";
 
 import { Icon } from "../../../../../shared/Icon.jsx";
 import { ConversationAttachments } from "./ConversationAttachments.jsx";
+import { useConversationSessions } from "./useConversationSessions.js";
+import { CopyMessage, UserMessage } from "./UserMessage.jsx";
 import { QueuedInputs } from "./QueuedInputs.jsx";
 
 import { TurnChangeSummary } from "../../shared/TurnChangeSummary.jsx";
-import { workspaceConversationExample, workspaceModelGroups } from "../../data/conversation.js";
+import {
+  composerModel,
+  modelSelection,
+  conversationExamples,
+  workspaceConversationExample,
+  workspaceModelGroups,
+} from "../../data/conversation.js";
 import { completedTurnChanges } from "../../data/review.js";
+
+export { useConversationSessions };
+
+const activeStates = new Set([
+  "content-updating",
+  "content-thinking",
+  "content-retrying",
+  "live-tool-stream",
+  "queued-input",
+  "approval",
+  "question",
+]);
 
 const createSampleAttachment = (name, title, detail) => {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200" viewBox="0 0 320 200"><rect width="320" height="200" fill="#f2f3f5"/><rect x="18" y="18" width="284" height="164" rx="8" fill="#ffffff" stroke="#d6d9de"/><rect x="34" y="38" width="68" height="10" rx="3" fill="#23262b"/><rect x="34" y="62" width="112" height="8" rx="3" fill="#d6d9de"/><rect x="34" y="82" width="210" height="8" rx="3" fill="#e7e9ed"/><rect x="34" y="112" width="${title === "Workspace" ? 152 : 184}" height="28" rx="5" fill="#${title === "Workspace" ? "dfe3e8" : "eceef1"}"/><circle cx="270" cy="48" r="8" fill="#${detail}"/><text x="34" y="164" fill="#7d848e" font-family="Arial,sans-serif" font-size="10">${title}</text></svg>`;
@@ -35,32 +55,48 @@ export function ConversationPanel({
   state = "content-waiting",
   initialAttachments = [],
   initialSentAttachments = [],
-  imageInputEnabled = false,
+  sessions,
+  sessionId,
+  selection,
+  onSelectionChange,
+  onTurnActiveChange,
   initialQueuedSteering = null,
   initialQueuedMessages = null,
   initialQueueCollapsed = false,
   onViewChanges,
   onOpenToolActivity,
-  example = workspaceConversationExample,
+  example: customExample,
 }) {
-  const inputHintId = useId();
-  const inputModeHint =
-    "Messages queue for after this turn. Use Steer now on a queued message to guide this turn.";
-  const [message, setMessage] = useState(
-    state === "immersive-composer"
-      ? "Please refactor the conversation layout into focused review states, preserve the existing attachment behavior, and keep the visual language aligned with Quiet Control Desk. I want the resulting specimen to stay calm even when the prompt is several paragraphs long.\n\nAlso add a clearer tool-inspection state so long-running commands can be observed without leaving the conversation surface."
-      : state === "queued-input"
-        ? "Change the report layout, then verify it with the existing tests."
-        : "",
+  const localSessions = useConversationSessions();
+  const cache = sessions ?? localSessions;
+  const [saved] = useState(() => cache.get(sessionId));
+  const [historyState] = useState(saved?.historyState ?? state);
+  const example =
+    customExample ?? conversationExamples[historyState] ?? workspaceConversationExample;
+  const [localSelection, setLocalSelection] = useState(() =>
+    modelSelection(
+      saved?.model ?? (state === "model-unavailable" ? "glm-5.2" : undefined),
+      saved?.effort,
+    ),
   );
-  const [attachments, setAttachments] = useState(initialAttachments);
-  const sentAttachments = initialSentAttachments;
-  const [submittedMessages, setSubmittedMessages] = useState([]);
+  const { model, effort } = selection ?? localSelection;
+  const changeSelection = onSelectionChange ?? setLocalSelection;
+  const { configured, vision, efforts } = composerModel(model);
+  const [message, setMessage] = useState(
+    saved?.message ??
+      (state === "immersive-composer"
+        ? "Please refactor the conversation layout into focused review states, preserve the existing attachment behavior, and keep the visual language aligned with Quiet Control Desk. I want the resulting specimen to stay calm even when the prompt is several paragraphs long.\n\nAlso add a clearer tool-inspection state so long-running commands can be observed without leaving the conversation surface."
+        : state === "queued-input"
+          ? "Change the report layout, then verify it with the existing tests."
+          : ""),
+  );
+  const [attachments, setAttachments] = useState(saved?.attachments ?? initialAttachments);
+  const [submittedMessages, setSubmittedMessages] = useState(saved?.submittedMessages ?? []);
   const [previewAttachment, setPreviewAttachment] = useState(null);
   const [composerExpanded, setComposerExpanded] = useState(false);
-  const [copiedResponse, setCopiedResponse] = useState(false);
   const [queuedMessages, setQueuedMessages] = useState(
-    initialQueuedMessages ??
+    saved?.queuedMessages ??
+      initialQueuedMessages ??
       (state === "queued-input"
         ? [
             {
@@ -71,36 +107,90 @@ export function ConversationPanel({
             {
               id: "queued-2",
               mode: initialQueuedSteering ? "steering" : "followup",
-              steerError: initialQueuedSteering === "failed",
               text: "Also preserve the queue if I edit the next instruction.",
               attachments: [sampleConversationAttachments[0]],
             },
           ]
         : []),
   );
-  const [turnPhase, setTurnPhase] = useState("idle");
-  const [queueHeld, setQueueHeld] = useState(false);
-  const [inputNotice, setInputNotice] = useState("");
-  const [removedMessage, setRemovedMessage] = useState(null);
+  const [removedMessage, setRemovedMessage] = useState(saved?.removedMessage ?? null);
   const [attachmentError, setAttachmentError] = useState("");
-  const [queueCollapsed, setQueueCollapsed] = useState(initialQueueCollapsed);
+  const [queueCollapsed, setQueueCollapsed] = useState(
+    saved?.queueCollapsed ?? initialQueueCollapsed,
+  );
   const queueToggleRef = useRef(null);
   const composerRef = useRef(null);
-  const expandedComposerRef = useRef(null);
   const [showScrollToBottom, setShowScrollToBottom] = useState(state === "scrolled-up");
   const conversationScrollRef = useRef(null);
   const attachmentInputRef = useRef(null);
-  const localAttachmentUrls = useRef(new Set());
-  const copyResetTimerRef = useRef(null);
   const hasSession = state !== "no-session";
-  const hasContent = hasSession && (state !== "new-session" || submittedMessages.length > 0);
-  const hasInitialHistory = hasSession && state !== "new-session";
+  const hasInitialHistory = historyState !== "new-session";
   const archived = state === "archived";
-  const updating =
-    state === "content-updating" || state === "live-tool-stream" || state === "queued-input";
-  const thinking = state === "content-thinking";
-  const [retryStopped, setRetryStopped] = useState(false);
-  const retrying = state === "content-retrying" && !retryStopped;
+  const [localActive, setLocalActive] = useState(activeStates.has(state));
+  const turnActive = onTurnActiveChange ? activeStates.has(state) : localActive;
+  const setTurnActive = onTurnActiveChange ?? setLocalActive;
+  const initialTurnActive = turnActive && !submittedMessages.length;
+  const hasFinalResponse = !activeStates.has(historyState) && Boolean(example.response);
+  const thinking = initialTurnActive && state === "content-thinking";
+  const retrying = initialTurnActive && state === "content-retrying";
+  const activeTool =
+    initialTurnActive && ["content-updating", "live-tool-stream", "queued-input"].includes(state)
+      ? example.tools?.find((tool) => tool.tone === "running")
+      : null;
+
+  useEffect(() => {
+    if (!hasSession) return;
+    cache.save(sessionId, {
+      historyState,
+      model,
+      effort,
+      message,
+      attachments,
+      submittedMessages,
+      queuedMessages,
+      removedMessage,
+      queueCollapsed,
+    });
+  }, [
+    cache,
+    sessionId,
+    hasSession,
+    historyState,
+    model,
+    effort,
+    message,
+    attachments,
+    submittedMessages,
+    queuedMessages,
+    removedMessage,
+    queueCollapsed,
+  ]);
+
+  useEffect(() => {
+    if (standalone || saved || historyState !== "new-session") return;
+    const frame = window.requestAnimationFrame(() => composerRef.current?.focus());
+    return () => window.cancelAnimationFrame(frame);
+  }, [historyState, saved, standalone]);
+
+  useEffect(() => {
+    if (!turnActive) {
+      // Unconsumed steering becomes a follow-up when its turn ends.
+      setQueuedMessages((messages) =>
+        messages.some((item) => item.mode === "steering")
+          ? messages.map((item) => ({ ...item, mode: "followup" }))
+          : messages,
+      );
+    }
+  }, [turnActive]);
+
+  useEffect(() => {
+    if (archived) {
+      setMessage("");
+      setAttachments([]);
+      setComposerExpanded(false);
+    }
+  }, [archived]);
+
   const [retrySeconds, setRetrySeconds] = useState(58);
   useEffect(() => {
     if (!retrying) return undefined;
@@ -113,48 +203,17 @@ export function ConversationPanel({
     }, 1000);
     return () => window.clearInterval(timer);
   }, [retrying]);
-  const modelUnavailable = state === "model-unavailable";
-  const submissionBusy = turnPhase === "stopping" || turnPhase === "submitting";
-  const turnActive =
-    turnPhase === "running" || ((updating || thinking || retrying) && turnPhase === "idle");
   const hasDraft = Boolean(message.trim() || attachments.length);
-  const canSend =
-    !submissionBusy && !modelUnavailable && hasDraft && (!attachments.length || imageInputEnabled);
-  const focusComposer = (expanded = composerExpanded) => {
-    window.requestAnimationFrame(() =>
-      (expanded ? expandedComposerRef : composerRef).current?.focus(),
-    );
-  };
-  const admitDraft = () => {
-    setSubmittedMessages((current) => [
-      ...current,
-      { id: `submitted-${Date.now()}`, text: message.trim(), attachments },
-    ]);
-    setAttachments([]);
-    setMessage("");
-    setComposerExpanded(false);
-    setTurnPhase("running");
+  const canSend = configured && hasDraft;
+  const canAttach = configured && vision && attachments.length < 3;
+  const showStop = turnActive && !hasDraft;
+  const submitLabel = showStop ? "Stop turn" : turnActive ? "Queue follow-up" : "Send message";
+  const selectModel = (next) => {
+    changeSelection(modelSelection(next, effort));
     setAttachmentError("");
-    window.requestAnimationFrame(scrollToBottom);
-    focusComposer(false);
   };
-  // Review-only timing for ordinary send and the separate Stop action.
-  // Steering changes queue eligibility only; it never enters this cancellation path.
-  useEffect(() => {
-    if (!submissionBusy) return undefined;
-    const timer = window.setTimeout(
-      () => {
-        if (turnPhase === "stopping") {
-          setRetryStopped(true);
-          setTurnPhase("stopped");
-        } else {
-          admitDraft();
-        }
-      },
-      turnPhase === "stopping" ? 1800 : 900,
-    );
-    return () => window.clearTimeout(timer);
-  }, [turnPhase]);
+  const focusComposer = () => window.requestAnimationFrame(() => composerRef.current?.focus());
+  const closeExpanded = useCallback(() => setComposerExpanded(false), []);
   const scrollToBottom = () => {
     conversationScrollRef.current?.scrollTo({
       top: conversationScrollRef.current.scrollHeight,
@@ -175,21 +234,14 @@ export function ConversationPanel({
       queueToggleRef.current?.focus();
     });
   };
-  const activeTool =
-    updating && turnPhase !== "running"
-      ? example.tools.find((tool) => tool.tone === "running")
-      : null;
-  const messageCharacters = Array.from(message).length;
-  const handleAttachmentChange = (event) => {
-    if (!imageInputEnabled || submissionBusy) return;
-    const files = Array.from(event.target.files ?? []);
+  const addImages = (files) => {
+    if (!canAttach) return;
     const valid = files.filter(
       (file) => file.type.startsWith("image/") && file.size <= 20 * 1024 * 1024,
     );
     const available = Math.max(0, 3 - attachments.length);
     const selected = valid.slice(0, available).map((file) => {
       const url = URL.createObjectURL(file);
-      localAttachmentUrls.current.add(url);
       return { id: crypto.randomUUID(), name: file.name, type: file.type, url };
     });
     setAttachments((current) => [...current, ...selected]);
@@ -200,42 +252,28 @@ export function ConversationPanel({
           ? "Maximum 3 images per message. Extra images were not added."
           : "",
     );
-    event.target.value = "";
   };
-  // Keep URLs alive while draft, queue, history, undo, or preview may reference them.
-  useEffect(
-    () => () => {
-      localAttachmentUrls.current.forEach((url) => URL.revokeObjectURL(url));
-      if (copyResetTimerRef.current) window.clearTimeout(copyResetTimerRef.current);
-    },
-    [],
-  );
   const sendMessage = () => {
+    closeExpanded();
     if (!canSend) return;
-    setInputNotice("");
-    if (turnActive) {
-      setQueuedMessages((current) => [
-        ...current,
-        { id: crypto.randomUUID(), mode: "followup", text: message.trim(), attachments },
-      ]);
-      setMessage("");
-      setAttachments([]);
-      setComposerExpanded(false);
-      setAttachmentError("");
-      focusComposer(false);
+    if (!turnActive && attachments.length && !vision) {
+      setAttachmentError("Selected model does not support image input.");
       return;
     }
-    setTurnPhase("submitting");
-  };
-  const composerAction = () => {
-    if (hasDraft) {
-      sendMessage();
-    } else if (turnActive) {
-      stopTurn();
+    const submitted = { id: crypto.randomUUID(), text: message.trim(), attachments };
+    if (turnActive) {
+      setQueuedMessages((current) => [...current, { ...submitted, mode: "followup" }]);
+    } else {
+      setSubmittedMessages((current) => [...current, submitted]);
+      setTurnActive(true);
+      window.requestAnimationFrame(scrollToBottom);
     }
+    setMessage("");
+    setAttachments([]);
+    setAttachmentError("");
+    focusComposer();
   };
   const takeBackQueuedMessage = (queued) => {
-    if (submissionBusy) return;
     const savedDraft = hasDraft
       ? { id: crypto.randomUUID(), mode: "followup", text: message, attachments }
       : null;
@@ -244,14 +282,8 @@ export function ConversationPanel({
         item.id === queued.id ? (savedDraft ? [savedDraft] : []) : [item],
       ),
     );
-    if (savedDraft) setQueueHeld(true);
     setMessage(queued.text);
     setAttachments(queued.attachments ?? []);
-    setInputNotice(
-      savedDraft
-        ? "Previous draft saved in paused queue. Review before resuming."
-        : "Message taken back for editing.",
-    );
     setAttachmentError("");
     focusComposer();
   };
@@ -261,7 +293,6 @@ export function ConversationPanel({
       position: queuedMessages.findIndex((item) => item.id === queued.id),
     });
     setQueuedMessages((current) => current.filter((item) => item.id !== queued.id));
-    setInputNotice("");
   };
   const undoRemove = () => {
     setQueuedMessages((current) => {
@@ -272,53 +303,15 @@ export function ConversationPanel({
     setRemovedMessage(null);
   };
   const steerQueuedMessage = (queued) => {
-    if (
-      !turnActive ||
-      submissionBusy ||
-      queueHeld ||
-      (queued.mode === "steering" && !queued.steerError)
-    )
-      return;
     setQueuedMessages((current) =>
-      current.map((item) =>
-        item.id === queued.id ? { ...item, mode: "steering", steerError: false } : item,
-      ),
+      current.map((item) => (item.id === queued.id ? { ...item, mode: "steering" } : item)),
     );
-    setInputNotice("Steering queued for the next model request. Current work continues.");
   };
-  const stopTurn = () => {
-    setQueueHeld(true);
-    setInputNotice("");
-    setTurnPhase("stopping");
-  };
-  const handleComposerKeyDown = (event, expanded = false) => {
-    if (event.nativeEvent.isComposing || event.key !== "Enter") return;
-    if (expanded ? event.metaKey || event.ctrlKey : !event.shiftKey) {
-      event.preventDefault();
-      sendMessage();
-    }
-  };
-  const renderAttachments = () => (
-    <ConversationAttachments
-      attachments={attachments}
-      onPreview={setPreviewAttachment}
-      onRemove={
-        submissionBusy
-          ? undefined
-          : (id) => setAttachments((current) => current.filter((item) => item.id !== id))
-      }
-    />
-  );
-  const turnFeedback = {
-    stopping: "Stopping current turn…",
-    submitting: "Sending your message…",
-    stopped: "Turn stopped. Your draft and queued messages are kept.",
-  }[turnPhase];
-  const copyResponse = async () => {
-    await navigator.clipboard?.writeText(example.response);
-    setCopiedResponse(true);
-    if (copyResetTimerRef.current) window.clearTimeout(copyResetTimerRef.current);
-    copyResetTimerRef.current = window.setTimeout(() => setCopiedResponse(false), 1400);
+  const handleComposerKeyDown = (event) => {
+    if (!canSend || event.nativeEvent.isComposing || event.key !== "Enter" || event.shiftKey)
+      return;
+    event.preventDefault();
+    sendMessage();
   };
   return (
     <section
@@ -326,157 +319,120 @@ export function ConversationPanel({
     >
       {!hasSession && (
         <div className="workspace-conversation-empty">
-          <Icon name="workspace" size={24} />
+          <Icon name="panel-left" size={24} />
           <strong>No session selected</strong>
           <span>Create or select a session to start a conversation.</span>
         </div>
       )}
-      {hasSession && !hasContent && (
-        <div className="workspace-conversation-empty">
-          <Icon name="plus" size={24} />
-          <strong>New session</strong>
-          <span>Send a message to start this conversation.</span>
-        </div>
-      )}
-      {hasContent && (
-        <>
-          <div
-            ref={conversationScrollRef}
-            className="workspace-conversation-scroll"
-            onScroll={(event) => {
-              const element = event.currentTarget;
-              setShowScrollToBottom(
-                element.scrollHeight - element.clientHeight - element.scrollTop > 32,
-              );
-            }}
-          >
-            {hasInitialHistory && (
-              <>
-                <div className="workspace-message workspace-message-user">
-                  {sentAttachments.length > 0 && (
-                    <div
-                      className="workspace-message-attachments"
-                      aria-label="Images sent with this message"
-                    >
-                      {sentAttachments.map((attachment) => (
-                        <button
-                          type="button"
-                          className="workspace-message-attachment"
-                          key={attachment.id}
-                          onClick={() => setPreviewAttachment(attachment)}
-                          aria-label={`View ${attachment.name}`}
-                          title="View image"
-                        >
-                          <img src={attachment.url} alt={attachment.name} />
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                  <p>{example.prompt}</p>
+      {hasSession && (
+        <div
+          ref={conversationScrollRef}
+          className="workspace-conversation-scroll"
+          onScroll={(event) => {
+            const element = event.currentTarget;
+            setShowScrollToBottom(
+              element.scrollHeight - element.clientHeight - element.scrollTop > 32,
+            );
+          }}
+        >
+          {hasInitialHistory && (
+            <>
+              <UserMessage
+                text={example.prompt}
+                attachments={initialSentAttachments}
+                onPreview={setPreviewAttachment}
+              />
+              {state === "intermediate-assistant" && (
+                <div className="workspace-message workspace-message-assistant workspace-message-assistant-intermediate">
+                  <p>
+                    Let me confirm the module types and dependency relationships before I summarize
+                    the project structure.
+                  </p>
                 </div>
-                {state === "intermediate-assistant" && (
-                  <div className="workspace-message workspace-message-assistant workspace-message-assistant-intermediate">
-                    <p>
-                      Let me confirm the module types and dependency relationships before I
-                      summarize the project structure.
-                    </p>
-                  </div>
-                )}
-                {turnActive && activeTool && (
+              )}
+              {!hasFinalResponse && example.progress && (
+                <div className="workspace-message workspace-message-assistant workspace-message-assistant-intermediate">
+                  <p>{example.progress}</p>
+                </div>
+              )}
+              {activeTool && (
+                <div className="workspace-current-tool">
                   <div className="workspace-assistant-duration">Working for 18s</div>
-                )}
-                {turnActive && activeTool && (
                   <button
                     type="button"
                     className="workspace-active-tool"
+                    title="View in Tool activity"
+                    aria-label={`View ${activeTool.title} in Tool activity`}
                     onClick={() =>
                       onOpenToolActivity
-                        ? onOpenToolActivity("0198e82c", 1)
+                        ? onOpenToolActivity(
+                            activeTool.turnId ?? "0198e82c",
+                            activeTool.toolIndex ?? 1,
+                          )
                         : (window.location.hash = "/projects/desktop/workspace/tool-activity")
                     }
                   >
-                    <Icon name={activeTool.icon} size={14} />
                     <span>{activeTool.title}</span>
-                    <small>Running · View in Tool activity</small>
-                    <Icon name="arrow" size={12} />
+                    <small>Running</small>
+                    <Icon name="chevron-right" size={12} />
                   </button>
-                )}
-                {!updating && !thinking && state !== "content-retrying" ? (
-                  <div className="workspace-message workspace-message-assistant">
-                    <div className="workspace-assistant-duration">Worked for 42s</div>
-                    <p>{example.response}</p>
-                    <div className="workspace-message-footer">
-                      <div className="workspace-message-actions">
-                        <button
-                          type="button"
-                          className={`workspace-copy ${copiedResponse ? "is-copied" : ""}`}
-                          aria-label={copiedResponse ? "Copied response" : "Copy response"}
-                          title={copiedResponse ? "Copied" : "Copy response"}
-                          onClick={copyResponse}
-                        >
-                          <Icon name={copiedResponse ? "check" : "copy"} size={13} />
-                        </button>
-                        <time
-                          className="workspace-message-completed-time"
-                          dateTime="2026-09-12T14:32:18+08:00"
-                          title="Completed at 14:32"
-                        >
-                          14:32
-                        </time>
-                      </div>
-                      <TurnChangeSummary {...completedTurnChanges} onViewChanges={onViewChanges} />
+                </div>
+              )}
+              {hasFinalResponse && (
+                <div className="workspace-message workspace-message-assistant">
+                  <div className="workspace-assistant-duration">Worked for 42s</div>
+                  <p>{example.response}</p>
+                  <div className="workspace-message-footer">
+                    <div className="workspace-message-actions">
+                      <CopyMessage text={example.response} label="response" />
+                      <time
+                        className="workspace-message-completed-time"
+                        dateTime="2026-09-12T14:32:18+08:00"
+                        title="Completed at 14:32"
+                      >
+                        14:32
+                      </time>
                     </div>
+                    <TurnChangeSummary
+                      {...(example.changes === undefined ? completedTurnChanges : example.changes)}
+                      onViewChanges={onViewChanges}
+                    />
                   </div>
-                ) : (
-                  <div className="workspace-message workspace-message-assistant workspace-message-assistant-status">
-                    <p>{example.progress}</p>
-                  </div>
-                )}
-              </>
-            )}
-            {submittedMessages.map((submitted) => (
-              <div className="workspace-message workspace-message-user" key={submitted.id}>
-                <ConversationAttachments
-                  attachments={submitted.attachments}
-                  onPreview={setPreviewAttachment}
-                />
-                {submitted.text && <p>{submitted.text}</p>}
-              </div>
-            ))}
-            {turnPhase === "running" && (
-              <div className="workspace-message workspace-message-assistant workspace-message-assistant-status">
-                <p>Reviewing your instruction and its visual references.</p>
-              </div>
-            )}
-            {retrying && turnActive && turnPhase !== "running" && (
-              <div className="workspace-retry-indicator" role="status">
-                {retrySeconds > 0
-                  ? `Retrying request in ${retrySeconds}s · retry 1 of 2`
-                  : "Waiting for retry to start · retry 1 of 2"}
-              </div>
-            )}
-            {thinking && turnActive && turnPhase !== "running" && (
-              <div
-                className="workspace-thinking-indicator"
-                role="status"
-                aria-label="Assistant is thinking"
-              >
-                <span>Thinking</span>
-              </div>
-            )}
-            {turnActive && (!thinking || turnPhase === "running") && !retrying && (
-              <div
-                className="workspace-running-indicator"
-                role="status"
-                aria-label="Agent is working"
-              >
-                <i />
-                <i />
-                <i />
-              </div>
-            )}
-          </div>
-        </>
+                </div>
+              )}
+            </>
+          )}
+          {submittedMessages.map((submitted) => (
+            <UserMessage key={submitted.id} {...submitted} onPreview={setPreviewAttachment} />
+          ))}
+          {retrying && (
+            <div className="workspace-retry-indicator" role="status">
+              {retrySeconds > 0
+                ? `Retrying request in ${retrySeconds}s · retry 1 of 2`
+                : "Waiting for retry to start · retry 1 of 2"}
+            </div>
+          )}
+          {thinking && (
+            <div
+              className="workspace-thinking-indicator"
+              role="status"
+              aria-label="Assistant is thinking"
+            >
+              <span>Thinking</span>
+            </div>
+          )}
+          {turnActive && !thinking && !retrying && (
+            <div
+              className="workspace-running-indicator"
+              role="status"
+              aria-label="Agent is working"
+            >
+              <i />
+              <i />
+              <i />
+            </div>
+          )}
+        </div>
       )}
       {hasSession && !archived && (
         <div className="workspace-composer-dock">
@@ -493,46 +449,32 @@ export function ConversationPanel({
           )}
           <QueuedInputs
             messages={queuedMessages}
-            paused={queueHeld}
-            busy={submissionBusy}
-            canResume={turnActive && !submissionBusy}
-            onResume={() => setQueueHeld(false)}
+            onUndo={removedMessage ? undoRemove : undefined}
             onEdit={takeBackQueuedMessage}
             onRemove={removeQueuedMessage}
-            onPreview={setPreviewAttachment}
-            canSteer={turnActive && !submissionBusy && !queueHeld}
+            canSteer={turnActive}
             onSteer={steerQueuedMessage}
             collapsed={queueCollapsed}
             onToggleCollapsed={toggleQueueCollapsed}
             toggleButtonRef={queueToggleRef}
           />
-          {turnFeedback && (
-            <div className="workspace-input-feedback" role="status">
-              <span>{turnFeedback}</span>
-            </div>
-          )}
-          {(inputNotice || removedMessage) && (
-            <div className="workspace-input-feedback" role="status">
-              <span>{inputNotice || "Message removed from Up next."}</span>
-              {removedMessage && (
-                <button type="button" disabled={submissionBusy} onClick={undoRemove}>
-                  Undo remove
-                </button>
-              )}
-            </div>
-          )}
-          <div
-            className={`workspace-composer ${modelUnavailable ? "is-model-unavailable" : ""} ${attachments.length ? "has-attachments" : ""} ${turnActive ? "is-running-input" : ""}`}
-          >
-            {renderAttachments()}
+          <ConversationAttachments
+            attachments={attachments}
+            onPreview={setPreviewAttachment}
+            onRemove={(id) => {
+              setAttachments((current) => current.filter((item) => item.id !== id));
+              setAttachmentError("");
+            }}
+          />
+          <div className={`workspace-composer ${configured ? "" : "is-model-unavailable"}`}>
             {attachmentError && (
               <p className="workspace-attachment-error" role="alert">
                 {attachmentError}
               </p>
             )}
-            {modelUnavailable && (
+            {!configured && (
               <div className="workspace-composer-status" role="status">
-                <span>Configure an API key in Settings to send messages.</span>
+                Configure an API key in Settings to send messages.
               </div>
             )}
             <textarea
@@ -541,35 +483,31 @@ export function ConversationPanel({
               ref={composerRef}
               onKeyDown={handleComposerKeyDown}
               placeholder={
-                modelUnavailable
+                !configured
                   ? ""
                   : turnActive
                     ? "Add a follow-up while SunCode works"
                     : "Ask SunCode to work on this project"
               }
               aria-label="Message SunCode"
-              aria-describedby={turnActive ? inputHintId : undefined}
-              disabled={modelUnavailable || submissionBusy}
+              disabled={!configured}
+              onPaste={(event) => {
+                const images = Array.from(event.clipboardData.files).filter((file) =>
+                  file.type.startsWith("image/"),
+                );
+                if (!canAttach || !images.length) return;
+                event.preventDefault();
+                addImages(images);
+              }}
             />
             <div className="workspace-composer-footer">
               <div className="workspace-composer-actions">
                 <button
                   type="button"
                   className="workspace-attach"
-                  aria-label="Add attachment"
-                  title={
-                    !imageInputEnabled
-                      ? "Selected model does not support image input"
-                      : attachments.length >= 3
-                        ? "Maximum 3 images"
-                        : "Add image"
-                  }
-                  disabled={
-                    submissionBusy ||
-                    modelUnavailable ||
-                    !imageInputEnabled ||
-                    attachments.length >= 3
-                  }
+                  aria-label="Add image attachment"
+                  title="Add image (requires a model with image input)"
+                  disabled={!canAttach}
                   onClick={() => attachmentInputRef.current?.click()}
                 >
                   <Icon name="plus" size={14} />
@@ -580,7 +518,7 @@ export function ConversationPanel({
                   aria-label="Open expanded composer"
                   title="Open expanded composer"
                   onClick={() => setComposerExpanded(true)}
-                  disabled={modelUnavailable || submissionBusy}
+                  disabled={!configured}
                 >
                   <Icon name="expand" size={13} />
                 </button>
@@ -592,70 +530,42 @@ export function ConversationPanel({
                 accept="image/*"
                 multiple
                 tabIndex={-1}
-                onChange={handleAttachmentChange}
+                onChange={(event) => {
+                  addImages(Array.from(event.target.files));
+                  event.target.value = "";
+                }}
               />
               <div className="workspace-composer-options">
-                <fieldset className="workspace-composer-settings" disabled={submissionBusy}>
+                <div className="workspace-composer-settings">
                   <ModelDropdown
-                    groups={
-                      imageInputEnabled
-                        ? [{ id: "specimen", label: "Specimen", models: ["Vision specimen"] }]
-                        : modelUnavailable
-                          ? [{ id: "openai", label: "OpenAI", models: ["gpt-5.6-sol"] }]
-                          : workspaceModelGroups
-                    }
-                    initialValue={
-                      imageInputEnabled
-                        ? "Vision specimen"
-                        : modelUnavailable
-                          ? "gpt-5.6-sol"
-                          : "gpt-5.6-sol"
-                    }
+                    groups={workspaceModelGroups}
+                    value={model}
+                    onChange={selectModel}
+                    ariaLabel="Choose model"
                     className="workspace-model-dropdown"
                   />
-                  <SingleDropdown
-                    options={["Medium", "High"]}
-                    initialValue="High"
-                    ariaLabel="Reasoning effort"
-                    className="workspace-reasoning-dropdown"
-                  />
-                </fieldset>
+                  <fieldset disabled={!configured || !efforts.length}>
+                    <SingleDropdown
+                      options={efforts.length ? efforts : [""]}
+                      value={effort}
+                      onChange={(value) => changeSelection({ model, effort: value })}
+                      ariaLabel="Reasoning effort"
+                      className="workspace-reasoning-dropdown"
+                    />
+                  </fieldset>
+                </div>
                 <Button
-                  variant={turnActive && !hasDraft ? "danger" : "primary"}
+                  variant={showStop ? "danger" : "primary"}
                   className="workspace-send"
-                  icon={turnActive && !hasDraft ? "stop" : "arrow-up"}
-                  aria-label={
-                    turnActive && !hasDraft
-                      ? "Stop turn"
-                      : turnActive
-                        ? "Queue follow-up"
-                        : "Send message"
-                  }
-                  title={
-                    turnActive && !hasDraft
-                      ? "Stop current turn"
-                      : turnActive
-                        ? "Queue for after this turn · Enter"
-                        : "Send message · Enter"
-                  }
-                  disabled={turnActive && !hasDraft ? submissionBusy : !canSend}
-                  onClick={composerAction}
+                  icon={showStop ? "stop" : "arrow-up"}
+                  aria-label={submitLabel}
+                  title={submitLabel}
+                  disabled={!showStop && !canSend}
+                  onClick={showStop ? () => setTurnActive(false) : sendMessage}
                 />
               </div>
             </div>
-            {turnActive && (
-              <p className="workspace-input-mode-hint" id={inputHintId}>
-                {inputModeHint}
-              </p>
-            )}
           </div>
-        </div>
-      )}
-      {archived && (
-        <div className="workspace-archived-readonly" role="status">
-          <Icon name="lock" size={14} />
-          <span>This session is archived and read-only.</span>
-          <small>Restore it from Archived sessions to continue the conversation.</small>
         </div>
       )}
       <Modal
@@ -669,73 +579,32 @@ export function ConversationPanel({
         </div>
       </Modal>
       <Modal
-        open={composerExpanded && !previewAttachment}
-        onClose={() => setComposerExpanded(false)}
+        open={composerExpanded}
+        onClose={closeExpanded}
         className="workspace-composer-modal"
         hideTitle
         ariaLabel="Expanded composer"
         hideClose
         actions={
           <>
-            <button type="button" className="btn" onClick={() => setComposerExpanded(false)}>
+            <button type="button" className="btn" onClick={closeExpanded}>
               Close
             </button>
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={sendMessage}
-              disabled={!canSend}
-              title={
-                turnActive
-                  ? "Queue for after this turn · Ctrl/Cmd+Enter"
-                  : "Send message · Ctrl/Cmd+Enter"
-              }
-            >
-              {turnActive ? "Queue follow-up" : "Send message"}
+            <button type="button" className="btn btn-primary" onClick={sendMessage}>
+              Send message
             </button>
           </>
         }
       >
         <div className="workspace-composer-modal-content">
-          {renderAttachments()}
-          {attachmentError && (
-            <p className="workspace-attachment-error" role="alert">
-              {attachmentError}
-            </p>
-          )}
-          {turnFeedback && (
-            <div className="workspace-input-feedback" role="status">
-              {turnFeedback}
-            </div>
-          )}
           <textarea
-            ref={expandedComposerRef}
             data-dialog-initial-focus
-            disabled={submissionBusy}
-            onKeyDown={(event) => handleComposerKeyDown(event, true)}
             value={message}
             onChange={(event) => setMessage(event.target.value)}
-            placeholder="Ask SunCode to work on this project"
             aria-label="Expanded message composer"
-            aria-describedby={turnActive ? `${inputHintId}-expanded` : undefined}
           />
-          {turnActive && (
-            <p className="workspace-input-mode-hint" id={`${inputHintId}-expanded`}>
-              {inputModeHint}
-            </p>
-          )}
-          <div className="workspace-composer-modal-footer">
-            <strong aria-live="polite">
-              {messageCharacters} characters · {attachments.length}/3 images
-            </strong>
-            <button
-              type="button"
-              className="btn btn-quiet"
-              disabled={submissionBusy || !imageInputEnabled || attachments.length >= 3}
-              onClick={() => attachmentInputRef.current?.click()}
-            >
-              Add image
-            </button>
+          <div className="workspace-composer-modal-footer" aria-live="polite">
+            {message.length} characters
           </div>
         </div>
       </Modal>

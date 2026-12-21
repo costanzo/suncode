@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { currentTurnTodos } from "../data/review.js";
-import { ReviewPanel } from "../panels/review/index.js";
+import { ReviewExample } from "./ReviewExample.jsx";
 
 const completedTodos = currentTurnTodos.map((todo) =>
   todo.status === "cancelled" ? todo : { ...todo, status: "completed", icon: "check" },
@@ -24,12 +24,14 @@ export function TodoLifecycleSpecimen() {
             <option value="running">Running</option>
             <option value="completed">Completed</option>
             <option value="failed">Failed</option>
+            <option value="cancelled">Cancelled</option>
+            <option value="interrupted">Interrupted</option>
             <option value="next-turn">Next turn started</option>
           </select>
         </label>
       </div>
-      <ReviewPanel
-        standalone
+      <ReviewExample
+        key={stage}
         state={stage === "next-turn" ? "running-no-changes" : stage}
         todos={todos}
       />

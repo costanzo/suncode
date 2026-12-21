@@ -88,7 +88,7 @@
   flex-basis: var(--website-demo-diff-height);
   min-height: 0;
 }
-.website-workbench .workspace-main-stack > .workspace-drawer {
+.website-workbench .workspace-main-stack > .workspace-drawer:not(.workspace-git) {
   display: block;
 }
 .website-workbench .workspace-window-body .workspace-gutter {

@@ -9,7 +9,14 @@
 }
 
 .workspace-window {
-  min-height: 650px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) var(--workspace-footer-height);
+  height: var(--workspace-window-height);
+}
+
+.workspace-window.is-compact-window {
+  height: var(--workspace-window-min-height);
 }
 
 .workspace-titlebar,

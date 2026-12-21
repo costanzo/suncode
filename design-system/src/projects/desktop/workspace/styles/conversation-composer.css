@@ -1,15 +1,13 @@
 .workspace-composer {
-  position: absolute;
-  right: 24px;
-  bottom: 10px;
-  left: 24px;
+  position: relative;
   display: grid;
-  height: calc(var(--workspace-composer-height) - 24px);
-  min-height: calc(var(--workspace-composer-height) - 24px);
-  padding: 12px 12px 10px 16px;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: var(--conversation-compact-height);
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-3) 5px var(--space-4);
   background: var(--surface-raised);
   border: 1px solid var(--border-strong);
-  border-radius: 16px;
+  border-radius: var(--conversation-composer-radius);
   box-shadow: 0 8px 18px rgba(0, 0, 0, 0.16);
 }
 
@@ -30,24 +28,9 @@
 }
 
 .workspace-composer-status {
-  position: absolute;
-  top: 10px;
-  right: 12px;
-  left: 16px;
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  min-height: 18px;
   color: var(--warning);
-  font-size: 10px;
-}
-
-.workspace-composer-status strong {
-  font-weight: 600;
-}
-
-.workspace-composer-status span {
-  color: var(--text-muted);
+  font-size: var(--conversation-caption-size);
+  overflow-wrap: anywhere;
 }
 
 .workspace-composer textarea:disabled {
@@ -56,15 +39,11 @@
 }
 
 .workspace-composer.is-model-unavailable textarea {
-  padding-top: 20px;
+  min-height: var(--space-8);
 }
 
 .workspace-composer.is-model-unavailable {
   border-color: var(--warning-border);
-}
-
-.workspace-composer.is-model-unavailable .workspace-composer-options {
-  opacity: 0.72;
 }
 
 .workspace-attachment-input {
@@ -72,19 +51,16 @@
 }
 
 .workspace-attachment-strip {
-  position: absolute;
-  z-index: 2;
-  bottom: calc(100% + 8px);
-  left: 0;
   display: flex;
-  gap: 7px;
-  min-height: 48px;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding-left: var(--space-1);
 }
 
 .workspace-attachment {
   position: relative;
-  width: 48px;
-  height: 48px;
+  width: var(--conversation-thumbnail-size);
+  height: var(--conversation-thumbnail-size);
   overflow: visible;
   background: var(--surface-inset);
   border: 1px solid var(--border-strong);
@@ -153,6 +129,7 @@
 }
 
 .workspace-composer-footer {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -178,21 +155,21 @@
 
 .workspace-composer-modal-content {
   display: grid;
-  gap: 12px;
+  gap: var(--space-2);
   margin-top: 0;
 }
 
 .workspace-composer-modal-content textarea {
   width: 100%;
-  min-height: 420px;
-  padding: 18px 18px 22px;
-  resize: vertical;
+  height: min(674px, 68vh);
+  padding: 18px;
+  resize: none;
   color: var(--text);
   background: var(--surface-inset);
   border: 1px solid var(--border);
   border-radius: 10px;
   outline: 0;
-  font: 14px/1.55 var(--font-ui);
+  font: 14px/22px var(--font-ui);
 }
 
 .workspace-composer-modal-content textarea::placeholder {
@@ -204,15 +181,41 @@
 }
 
 .workspace-composer-modal-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  color: var(--text-muted);
-  font-size: 11px;
+  color: var(--text-secondary);
+  font: var(--conversation-caption-size) var(--font-mono);
 }
 
-.workspace-composer-modal-footer strong {
-  color: var(--text-secondary);
-  font: 11px var(--font-mono);
+.workspace-composer-footer .workspace-model-dropdown {
+  position: static;
+}
+
+.workspace-composer-footer .dropdown-menu-model {
+  max-width: 100%;
+}
+
+.workspace-composer-footer .dropdown-menu-columns {
+  grid-template-columns: 42% minmax(0, 1fr);
+}
+
+.workspace-composer-footer .dropdown-provider-list,
+.workspace-composer-footer .dropdown-submenu {
+  max-height: var(--conversation-queue-max-height);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.workspace-composer-footer .dropdown-option,
+.workspace-composer-footer .dropdown-provider {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.workspace-composer-footer .workspace-reasoning-dropdown .dropdown-menu-single {
+  width: max-content;
+  min-width: 100%;
+}
+
+.workspace-composer-footer .workspace-send.btn-danger .ds-icon {
+  width: var(--space-5);
+  height: var(--space-5);
 }

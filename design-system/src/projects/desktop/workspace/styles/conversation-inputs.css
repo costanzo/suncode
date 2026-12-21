@@ -1,44 +1,22 @@
-.workspace-conversation:has(> .workspace-composer-dock) {
-  padding-bottom: var(--space-3);
-}
-
 .workspace-composer-dock {
   position: relative;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  container-type: inline-size;
   flex: 0 0 auto;
   gap: var(--space-2);
   margin-top: auto;
-}
-
-.workspace-composer-dock .workspace-composer {
-  position: relative;
-  right: auto;
-  bottom: auto;
-  left: auto;
-}
-
-.workspace-composer {
-  min-height: var(--conversation-compact-height);
-  height: auto;
-  gap: var(--space-2);
-  border-radius: var(--conversation-composer-radius);
-}
-
-.workspace-composer.is-running-input {
-  border-color: var(--accent-border);
 }
 
 .workspace-queued-inputs {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   gap: var(--space-2);
-  max-height: var(--conversation-queue-max-height);
   overflow: hidden;
   padding: var(--space-2) var(--space-3);
   background: var(--surface);
   border: var(--conversation-border-width) solid var(--border);
   border-radius: var(--radius-sm);
-  box-shadow: var(--shadow-popover);
 }
 
 .workspace-queued-inputs > header,
@@ -60,18 +38,19 @@
   font-size: var(--conversation-caption-size);
 }
 
-.workspace-queued-inputs > header > span,
-.workspace-queued-inputs > header > span:first-child {
-  gap: var(--space-1);
+.workspace-queued-inputs > header > span {
+  gap: 6px;
 }
 
 .workspace-queued-inputs > header small,
 .workspace-queued-inputs li small {
   color: var(--text-muted);
-  font-size: var(--conversation-caption-size);
+  font-size: 10px;
 }
 
 .workspace-queued-inputs ol {
+  max-height: var(--conversation-queue-max-height);
+  grid-template-columns: minmax(0, 1fr);
   display: grid;
   gap: var(--space-1);
   margin: 0;
@@ -86,7 +65,6 @@
   align-items: flex-start;
   min-width: 0;
   padding: var(--space-1) 0;
-  border-top: var(--conversation-border-width) solid var(--border);
 }
 
 .workspace-queue-position {
@@ -96,11 +74,12 @@
   flex: 0 0 auto;
   place-items: center;
   color: var(--text-muted);
-  font: var(--conversation-caption-size) var(--font-mono);
+  font-size: 10px;
 }
 
 .workspace-queue-content {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   flex: 1 1 auto;
   gap: var(--space-1);
@@ -110,7 +89,7 @@
   min-width: 0;
   margin: 0;
   color: var(--text-secondary);
-  font-size: var(--conversation-queue-size);
+  font-size: var(--conversation-caption-size);
   line-height: 1.35;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
@@ -127,22 +106,19 @@
   justify-self: start;
   padding: 0;
   color: var(--text-secondary);
-  font-size: var(--conversation-caption-size);
+  font-size: 10px;
   text-decoration: underline;
 }
 
 .workspace-queue-actions {
-  position: sticky;
-  top: 0;
-  background: var(--surface);
   display: grid;
   justify-items: end;
   flex: 0 0 auto;
   gap: var(--space-1);
 }
 
-.workspace-queued-inputs button,
-.workspace-queue-resume {
+.workspace-queued-inputs button {
+  font-size: 10px;
   display: inline-grid;
   min-width: var(--conversation-action-size);
   height: var(--conversation-action-size);
@@ -160,8 +136,7 @@
   background: var(--surface-hover);
 }
 
-.workspace-queued-inputs button:focus-visible,
-.workspace-input-feedback button:focus-visible {
+.workspace-queued-inputs button:focus-visible {
   box-shadow: var(--focus-ring);
   outline: 0;
 }
@@ -171,101 +146,26 @@
   cursor: not-allowed;
 }
 
-.workspace-queue-resume {
-  width: auto;
-  color: var(--accent);
-  font-size: var(--conversation-caption-size);
-}
-
-.workspace-attachment-strip.is-inline {
-  position: static;
+.workspace-queue-images {
+  display: flex;
   flex-wrap: wrap;
-  min-height: 0;
-  gap: var(--space-2);
+  gap: var(--space-1);
 }
 
-.workspace-attachment-strip.is-inline .workspace-attachment {
-  width: var(--conversation-thumbnail-size);
-  height: var(--conversation-thumbnail-size);
-}
-
-.workspace-queued-inputs .workspace-attachment-strip.is-inline .workspace-attachment {
+.workspace-queue-images img {
   width: var(--control-md);
   height: var(--space-8);
-  box-shadow: none;
-}
-
-.workspace-message .workspace-attachment-strip.is-inline {
-  margin-bottom: var(--space-2);
-}
-
-.workspace-input-feedback {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  min-height: var(--control-sm);
-  padding: var(--space-1) var(--space-2);
-  color: var(--text-secondary);
-  background: var(--surface-raised);
+  padding: 1px;
+  object-fit: cover;
+  background: var(--surface-inset);
   border: var(--conversation-border-width) solid var(--border);
-  border-radius: var(--radius-sm);
-  font-size: var(--conversation-caption-size);
-}
-
-.workspace-input-feedback.is-error {
-  color: var(--danger);
-  background: var(--danger-surface);
-  border-color: var(--danger-border);
-}
-
-.workspace-input-feedback button {
-  flex: 0 0 auto;
-  padding: 0;
-  color: currentColor;
-  background: transparent;
-  border: 0;
-  font-size: inherit;
-  text-decoration: underline;
-  cursor: pointer;
+  border-radius: var(--space-1);
 }
 
 .workspace-attachment-error {
   margin: 0;
   color: var(--danger);
   font-size: var(--conversation-caption-size);
-}
-
-/* Steering belongs to a queued message, never to the unsent draft. */
-.workspace-queued-inputs .workspace-queue-steer {
-  width: auto;
-  padding: 0 var(--space-2);
-  color: var(--text-secondary);
-  border: var(--conversation-border-width) solid var(--border);
-  font-size: var(--conversation-caption-size);
-  white-space: nowrap;
-}
-
-.workspace-queued-inputs .workspace-queue-steer[aria-disabled="true"] {
-  color: var(--accent);
-  background: var(--surface-inset);
-  cursor: default;
-}
-
-.workspace-queued-inputs .workspace-queue-error {
-  color: var(--danger);
-}
-
-.workspace-input-mode-hint {
-  margin: 0;
-  color: var(--text-muted);
-  font-size: var(--conversation-caption-size);
-  line-height: 1.5;
-}
-
-.workspace-composer-dock .workspace-scroll-to-bottom {
-  right: 0;
-  bottom: calc(100% + var(--space-2));
 }
 
 .workspace-composer-dock .workspace-composer-footer,
@@ -277,20 +177,22 @@
   margin-left: auto;
 }
 
-.workspace-composer-modal .workspace-input-feedback {
-  flex-wrap: wrap;
-}
-
 .workspace-composer-settings {
   display: flex;
   min-width: 0;
-  gap: var(--space-1);
+  gap: 6px;
+}
+
+.workspace-composer-settings fieldset {
+  flex: 0 0 auto;
+  min-width: 0;
   margin: 0;
   padding: 0;
   border: 0;
 }
 
-.workspace-composer-settings:disabled {
+.workspace-composer-settings fieldset:disabled,
+.workspace-composer-actions button:disabled {
   opacity: 0.6;
 }
 
@@ -301,12 +203,6 @@
   white-space: nowrap;
 }
 
-.workspace-queued-inputs .workspace-attachment-preview {
-  width: 100%;
-  height: 100%;
-  padding: 0;
-}
-
 .workspace-queued-inputs ol[hidden] {
   display: none;
 }
@@ -314,4 +210,34 @@
 .workspace-queued-inputs:has(ol[hidden]) {
   grid-template-rows: auto;
   gap: 0;
+}
+
+@container (max-width: 375px) {
+  .workspace-queued-inputs > header,
+  .workspace-queued-inputs li {
+    flex-wrap: wrap;
+  }
+
+  .workspace-queue-content {
+    flex-basis: 70%;
+  }
+
+  .workspace-queue-actions,
+  .workspace-queued-inputs > header > span:last-child {
+    margin-left: auto;
+  }
+
+  .workspace-composer-options {
+    max-width: 100%;
+  }
+
+  .workspace-composer-settings {
+    flex: 1;
+  }
+
+  .workspace-composer-footer .workspace-model-dropdown,
+  .workspace-composer-footer .workspace-model-dropdown .dropdown-trigger {
+    min-width: 0;
+    max-width: 100%;
+  }
 }

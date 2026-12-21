@@ -62,6 +62,9 @@ export function WorkspaceTitlebarSpecimen() {
               Width
               <select value={size} onChange={(event) => setSize(event.target.value)}>
                 <option value="default">Available width</option>
+                <option value="1440">Default · 1440 DIP</option>
+                <option value="1100">Review hidden · 1100 DIP</option>
+                <option value="860">Navigation hidden · 860 DIP</option>
                 <option value="minimum">Minimum · 620 DIP</option>
               </select>
             </label>
@@ -70,6 +73,7 @@ export function WorkspaceTitlebarSpecimen() {
       </div>
       <div className="ubuntu-workspace-scroll">
         <div
+          style={ubuntu && Number(size) ? { width: Number(size) } : undefined}
           className={`ubuntu-workspace-preview ${ubuntu && size === "minimum" ? "is-minimum" : ""}`}
         >
           <WorkspaceWindow

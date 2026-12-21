@@ -1,7 +1,7 @@
 export const settingsGuide = {
   tabs: {
     actions: [
-      "Choose Defaults, Appearance, Keyboard shortcuts, Terminal, Network, Computer use, Browser use, MCP servers, Language servers, Logging, Updates, or Agents from the left navigation.",
+      "Choose Defaults, Appearance, Keyboard shortcuts, Terminal, Network, Remote Server, Computer use, Browser use, MCP servers, Language servers, Agents, Logging, Updates, or Model providers from the left navigation.",
       "Use the chevrons beside Agents and Model providers to collapse or expand their fixed catalogs.",
       "Select an agent beneath Agents to inspect its immutable identity, tool allowlist, and authority boundaries.",
       "Select a provider to edit its OpenAI-compatible URL or credential.",

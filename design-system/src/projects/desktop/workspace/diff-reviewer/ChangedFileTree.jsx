@@ -36,7 +36,7 @@ function fileTree(files) {
   return compact;
 }
 
-export function ChangedFileTree({ files, selectedPath, onSelect }) {
+export function ChangedFileTree({ files, selectedPath, onSelect, disabled }) {
   const nodes = useMemo(() => fileTree(files), [files]);
   const [collapsed, setCollapsed] = useState(new Set());
   const [focusedPath, setFocusedPath] = useState(selectedPath);
@@ -111,6 +111,7 @@ export function ChangedFileTree({ files, selectedPath, onSelect }) {
           <button
             type="button"
             role="treeitem"
+            disabled={disabled}
             key={node.path}
             data-path={node.path}
             className={`workspace-tree-row ${selectedPath === node.path ? "is-selected" : ""}`}
@@ -140,10 +141,10 @@ export function ChangedFileTree({ files, selectedPath, onSelect }) {
             </span>
             {node.file && (
               <span
-                className={`diff-reviewer-status is-${node.file.status === "?" ? "untracked" : node.file.status}`}
+                className={`diff-reviewer-status is-${node.file.statusLetter}`}
                 aria-hidden="true"
               >
-                {node.file.status}
+                {node.file.statusLetter}
               </span>
             )}
           </button>

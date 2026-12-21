@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "../../../../shared/Icon.jsx";
 import { NativeMenuSpecimen } from "./NativeMenuSpecimen.jsx";
 import { WindowsMenuBar } from "./WindowsMenuBar.jsx";
@@ -6,10 +6,13 @@ import { TrafficLights } from "../../../../shared/TrafficLights.jsx";
 import { UbuntuWindowControls } from "../../../../platforms/desktop/components/titlebar/index.js";
 import { DialogWindowConfirmation } from "../../dialog-window/index.jsx";
 import { IconButton } from "../shared/IconButton.jsx";
-import { McpLoadingStatus } from "./McpLoadingStatus.jsx";
-import { RemoteServerStatus } from "./RemoteServerStatus.jsx";
+import { WorkspaceFooter } from "./WorkspaceFooter.jsx";
+import { resolveApproval, sessionPresentation, workspaceLayout } from "./workspacePresentation.js";
 import { ProjectSwitcher } from "./ProjectSwitcher.jsx";
-import { ConversationPanel } from "../panels/conversation/ConversationPanel.jsx";
+import {
+  ConversationPanel,
+  useConversationSessions,
+} from "../panels/conversation/ConversationPanel.jsx";
 import { EditorPanel } from "../panels/editor/EditorPanel.jsx";
 import { ExplorerPanel } from "../panels/explorer/ExplorerPanel.jsx";
 import {
@@ -17,16 +20,25 @@ import {
   ChildSessionsPanel,
 } from "../panels/child-sessions/ChildSessionsPanel.jsx";
 import { ReviewPanel } from "../panels/review/ReviewPanel.jsx";
-import { SessionPanel } from "../panels/sessions/SessionPanel.jsx";
-import { SourceControlPanel } from "../panels/source-control/SourceControlPanel.jsx";
+import { SessionPanel, useSessionList } from "../panels/sessions/SessionPanel.jsx";
+import {
+  SourceControlPanel,
+  TurnDiffPanel,
+  closeProjectReviewer,
+} from "../panels/source-control/index.js";
 import { ProviderTracePanel } from "../panels/provider-trace/ProviderTracePanel.jsx";
 import { ToolActivityPanel } from "../panels/tool-activity/ToolActivityPanel.jsx";
 import { TerminalPanel } from "../panels/terminal/TerminalPanel.jsx";
 import { BrowserPreviewPanel } from "../panels/browser-preview/BrowserPreviewPanel.jsx";
-import { childSessionStateLabels, childSessions } from "../data/sessions.js";
-import { completedTurnChangeSet } from "../data/review.js";
+import {
+  childSessionStateLabels,
+  childSessions,
+  isWaiting,
+  primarySessions as sessions,
+} from "../data/sessions.js";
+import { modelSelection } from "../data/conversation.js";
+import { completedTurnId } from "../data/review.js";
 import { editorDocuments } from "../data/editor.js";
-import { primarySessions as sessions } from "../data/sessions.js";
 import { workspaceRecentProjects } from "../data/projects.js";
 
 const initialRecentContent = [
@@ -34,7 +46,7 @@ const initialRecentContent = [
     id: "session:workspace-information-architecture",
     kind: "session",
     title: "Workspace information architecture",
-    detail: "2 min ago",
+    detail: "2m ago",
     session: sessions[0],
   },
   {
@@ -48,14 +60,14 @@ const initialRecentContent = [
     id: "file:workspace-file",
     kind: "file",
     title: "ProjectWorkspace.axaml",
-    detail: "apps/desktop-avalonia/Views/Projects/ProjectWorkspace.axaml",
+    detail: "apps/desktop-avalonia/Views/ProjectWorkspace/ProjectWorkspace.axaml",
     file: { id: "workspace-file", name: "ProjectWorkspace.axaml" },
   },
   {
     id: "session:provider-migration-review",
     kind: "session",
     title: "Provider migration review",
-    detail: "Yesterday",
+    detail: "1d ago",
     session: sessions[1],
   },
   {
@@ -199,6 +211,7 @@ export function WorkspaceWindow({
   gitAvailable = true,
   browserUseEnabled = true,
   initialDrawer = "tools",
+  initialSession = sessions[0],
   titlebarPlatform = "macos",
   windowMaximized = false,
   windowActive = true,
@@ -206,19 +219,39 @@ export function WorkspaceWindow({
   onWindowMinimize,
   onWindowClose,
   onTitlebarCommand,
-  conversationState = "content-updating",
+  conversationState,
   conversationExample,
   statusbarContent,
-  reviewState = "approval",
+  reviewState,
   initialChangesOpen = false,
   onApprovalDecision,
 }) {
   const ubuntu = titlebarPlatform === "ubuntu";
+  const windowRef = useRef(null);
+  const [width, setWidth] = useState(1440);
+  useLayoutEffect(() => {
+    const element = windowRef.current;
+    const measure = () => setWidth(element.getBoundingClientRect().width);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  const sessionList = useSessionList();
+  const conversationSessions = useConversationSessions();
+  const [turnDiff, setTurnDiff] = useState({ version: 0, path: null });
   const [navigation, setNavigation] = useState("sessions");
   const [activeFile, setActiveFile] = useState(null);
   const [activeChild, setActiveChild] = useState(null);
-  const [activeSessionId, setActiveSessionId] = useState(sessions[0].id);
-  const [currentContent, setCurrentContent] = useState(() => contentItemForSession(sessions[0]));
+  const previewReviewer = conversationExample
+    ? () => onTitlebarCommand?.("Open Diff Reviewer")
+    : undefined;
+  const [activeSessionId, setActiveSessionId] = useState(initialSession.id);
+  useEffect(() => () => closeProjectReviewer("turn"), [activeSessionId]);
+  useEffect(() => () => closeProjectReviewer("git"), []);
+  const [selectedContent, setCurrentContent] = useState(() =>
+    contentItemForSession(initialSession),
+  );
   const [recentContent, setRecentContent] = useState(initialRecentContent);
   const [rightRegion, setRightRegion] = useState("review");
   const [traceFocusVersion, setTraceFocusVersion] = useState(0);
@@ -226,92 +259,166 @@ export function WorkspaceWindow({
   const [drawer, setDrawer] = useState(
     initialDrawer === "git" && !gitAvailable ? null : initialDrawer,
   );
+  const sessionCommands = useRef(null);
   const [archiveRequest, setArchiveRequest] = useState(null);
   useEffect(() => {
     if (!browserUseEnabled) {
       setRightRegion((current) => (current === "preview" ? null : current));
     }
   }, [browserUseEnabled]);
-  const activePrimarySession =
-    sessions.find((session) => session.id === activeSessionId) ?? sessions[0];
-  const activeSessionArchived =
-    currentContent.kind === "session" && currentContent.session?.archived;
+  // The website walkthrough supplies scripted states and has its own responsive frame.
+  const effective = workspaceLayout(
+    conversationExample ? 1440 : width,
+    navigation,
+    rightRegion,
+    drawer,
+  );
+  const allSessions = [...sessionList.items, ...sessionList.archivedItems];
+  const activePrimarySession = allSessions.find((session) => session.id === activeSessionId);
+  const presentation = sessionPresentation(activePrimarySession);
+  const activeReview = reviewState ?? presentation.review;
+  const currentContent =
+    selectedContent.kind === "session" && activePrimarySession
+      ? contentItemForSession(activePrimarySession)
+      : selectedContent;
+  const recentItems = recentContent.flatMap((entry) => {
+    if (entry.kind !== "session") return [entry];
+    const session = allSessions.find((item) => item.id === entry.session?.id);
+    return session ? [contentItemForSession(session)] : [];
+  });
+  const updateActiveSession = (patch) =>
+    sessionList.setItems((items) =>
+      items.map((item) => (item.id === activeSessionId ? { ...item, ...patch } : item)),
+    );
+  const selection = modelSelection(activePrimarySession?.model, activePrimarySession?.effort);
+  const changeSelection = (next) =>
+    updateActiveSession(next.model === selection.model ? next : { ...next, usage: null });
+  const changeTurn = (active) => {
+    if (active) {
+      closeProjectReviewer("turn");
+      if (drawer === "turn-diff") setDrawer(null);
+    }
+    updateActiveSession({
+      status: active ? "running" : "idle",
+      ...(active && { hasHistory: false, usage: null }),
+      empty: false,
+      failureCode: undefined,
+    });
+  };
+  const openTurnDiff = (path = null) => {
+    if (path || drawer !== "turn-diff")
+      setTurnDiff((previous) => ({ version: previous.version + 1, path }));
+    setDrawer("turn-diff");
+  };
+  const focusInWindow = (selector) => {
+    requestAnimationFrame(() => {
+      const target = windowRef.current?.querySelector(selector);
+      target?.focus();
+      target?.scrollIntoView({ block: "nearest" });
+    });
+  };
   const visibleChildSessions = childSessions.filter(
-    (child) => child.parentSessionId === activePrimarySession.id,
+    (child) => child.parentSessionId === activePrimarySession?.id,
   );
   const toggleDrawer = (next) => setDrawer((current) => (current === next ? null : next));
   const selectContent = (item) => {
     setCurrentContent(item);
     setActiveFile(item.kind === "file" ? item.file : null);
     setActiveChild(item.kind === "child-session" ? item.child : null);
-    if (item.kind === "session") setActiveSessionId(item.session?.id ?? item.session?.title);
+    const nextSession =
+      item.kind === "child-session" ? item.child.parentSessionId : item.session?.id;
+    if (item.kind !== "file" && nextSession !== activeSessionId) {
+      setActiveSessionId(nextSession);
+      setToolFocusRequest(null);
+      if (drawer === "turn-diff") setDrawer(null);
+    }
     if (item.kind === "child-session") {
-      setActiveSessionId(item.child.parentSessionId);
       setRightRegion("children");
     }
     setRecentContent((current) =>
       [item, ...current.filter((entry) => entry.id !== item.id)].slice(0, 20),
     );
   };
+  const selectSession = (session) => selectContent(contentItemForSession(session));
+  const deleteSession = (session) => {
+    conversationSessions.delete(session.id);
+    setRecentContent((items) =>
+      items.filter(
+        (item) => item.session?.id !== session.id && item.child?.parentSessionId !== session.id,
+      ),
+    );
+    if (activeSessionId !== session.id) return;
+    if (sessionList.items.length) selectSession(sessionList.items[0]);
+    else selectContent({ id: "empty", kind: "session", title: "No session selected" });
+  };
   const renderWindow = (titlebar, keyboardHandlers = {}) => (
-    <div className={`workspace-window ${ubuntu ? "is-ubuntu" : ""}`} {...keyboardHandlers}>
+    <div
+      ref={windowRef}
+      className={`workspace-window ${ubuntu ? "is-ubuntu" : ""} ${effective.gutters ? "" : "is-compact-window"}`}
+      {...keyboardHandlers}
+    >
       {titlebar}
       <div className="workspace-window-body">
-        <aside className="workspace-gutter">
-          <div>
-            <IconButton
-              icon="panel-left"
-              label="Show sessions"
-              active={navigation === "sessions"}
-              onClick={() => setNavigation(navigation === "sessions" ? null : "sessions")}
-            />
-            <IconButton
-              icon="files"
-              label="Show explorer"
-              active={navigation === "explorer"}
-              onClick={() => setNavigation(navigation === "explorer" ? null : "explorer")}
-            />
-          </div>
-          <div>
-            {gitAvailable && (
+        {effective.gutters && (
+          <aside className="workspace-gutter">
+            <div>
               <IconButton
-                icon="git"
-                label="Show source control"
-                active={drawer === "git"}
-                onClick={() => toggleDrawer("git")}
+                icon="panel-left"
+                label="Show sessions"
+                active={navigation === "sessions"}
+                onClick={() => setNavigation(navigation === "sessions" ? null : "sessions")}
               />
-            )}
-            <IconButton
-              icon="activity"
-              label="Show provider trace"
-              active={drawer === "trace"}
-              onClick={() => toggleDrawer("trace")}
-            />
-            <IconButton
-              icon="tool"
-              label="Show tool activity"
-              active={drawer === "tools"}
-              onClick={() => toggleDrawer("tools")}
-            />
-            <IconButton
-              icon="terminal"
-              label="Show terminal"
-              active={drawer === "terminal"}
-              onClick={() => toggleDrawer("terminal")}
-            />
-          </div>
-        </aside>
+              <IconButton
+                icon="files"
+                label="Show explorer"
+                active={navigation === "explorer"}
+                onClick={() => setNavigation(navigation === "explorer" ? null : "explorer")}
+              />
+            </div>
+            <div>
+              {gitAvailable && (
+                <IconButton
+                  icon="git"
+                  label="Show source control"
+                  active={drawer === "git"}
+                  onClick={() => toggleDrawer("git")}
+                />
+              )}
+              <IconButton
+                icon="tool"
+                label="Show tool activity"
+                active={drawer === "tools"}
+                onClick={() => toggleDrawer("tools")}
+              />
+              <IconButton
+                icon="activity"
+                label="Show provider trace"
+                active={drawer === "trace"}
+                onClick={() => toggleDrawer("trace")}
+              />
+              <IconButton
+                icon="terminal"
+                label="Show terminal"
+                active={drawer === "terminal"}
+                onClick={() => toggleDrawer("terminal")}
+              />
+            </div>
+          </aside>
+        )}
         <div className="workspace-main-stack">
           <div className={`workspace-main-row ${rightRegion === "preview" ? "is-preview" : ""}`}>
-            {navigation === "sessions" && (
-              <SessionPanel
-                compact
-                selectedSessionId={activeSessionId}
-                onArchiveRequest={setArchiveRequest}
-                onSelectSession={(session) => selectContent(contentItemForSession(session))}
-              />
-            )}
-            {navigation === "explorer" && (
+            <SessionPanel
+              ref={sessionCommands}
+              compact
+              dialogsOnly={effective.navigation !== "sessions"}
+              sessionList={sessionList}
+              selectedModel={activePrimarySession?.model}
+              selectedSessionId={activeSessionId}
+              onArchiveRequest={setArchiveRequest}
+              onSelectSession={selectSession}
+              onDeleteSession={deleteSession}
+            />
+            {effective.navigation === "explorer" && (
               <ExplorerPanel
                 compact
                 selectedFileId={activeFile?.id ?? ""}
@@ -328,114 +435,148 @@ export function WorkspaceWindow({
             ) : (
               <ConversationPanel
                 compact
+                key={`conversation-${activeSessionId}-${Boolean(activePrimarySession?.archived)}`}
+                sessionId={activeSessionId}
+                sessions={conversationSessions}
+                selection={selection}
+                onSelectionChange={changeSelection}
                 example={conversationExample}
-                state={activeSessionArchived ? "archived" : conversationState}
-                onViewChanges={gitAvailable ? () => setDrawer("git") : undefined}
+                state={conversationState ?? presentation.conversation}
+                onTurnActiveChange={conversationState ? undefined : changeTurn}
+                onViewChanges={() => openTurnDiff()}
                 onOpenToolActivity={(turnId, toolIndex) => {
                   setToolFocusRequest({ turnId, toolIndex });
                   setDrawer("tools");
                 }}
               />
             )}
-            {rightRegion === "review" && (
+            {effective.rightRegion === "review" && (
               <ReviewPanel
                 compact
-                state={reviewState}
+                key={`review-${activeSessionId}`}
+                state={activeReview}
+                failureCode={activePrimarySession?.failureCode}
+                model={activePrimarySession?.model}
+                usage={activePrimarySession?.usage}
+                changes={activePrimarySession?.changes}
+                todos={activePrimarySession?.todos}
+                hasHistory={!!activePrimarySession && activePrimarySession.hasHistory !== false}
+                fullControl={activePrimarySession?.fullControl}
+                onDisableFullControl={() => updateActiveSession({ fullControl: false })}
+                onQuestionResolved={() => updateActiveSession({ status: "running" })}
+                onViewChanges={openTurnDiff}
                 onInspectFailure={() => {
                   setTraceFocusVersion((version) => version + 1);
                   setDrawer("trace");
                 }}
                 initialChangesOpen={initialChangesOpen}
-                onApprovalDecision={onApprovalDecision}
+                onApprovalDecision={
+                  onApprovalDecision ??
+                  ((decision) => updateActiveSession(resolveApproval(decision)))
+                }
               />
             )}
-            {rightRegion === "children" && (
+            {effective.rightRegion === "children" && (
               <ChildSessionsPanel
                 compact
                 sessions={visibleChildSessions}
                 selectedChildId={activeChild?.id}
-                parentTitle={activePrimarySession.title}
+                parentTitle={activePrimarySession?.title}
                 onSelectChild={(child) => selectContent(contentItemForChildSession(child))}
               />
             )}
             {rightRegion === "preview" && browserUseEnabled && <BrowserPreviewPanel />}
           </div>
-          {gitAvailable && drawer === "git" && (
-            <SourceControlPanel
+          {gitAvailable && effective.drawer === "git" && (
+            <SourceControlPanel onOpenReviewer={previewReviewer} onClose={() => setDrawer(null)} />
+          )}
+          {effective.drawer === "turn-diff" && (
+            <TurnDiffPanel
+              key={turnDiff.version}
+              turnId={completedTurnId}
+              onOpenReviewer={previewReviewer}
+              path={turnDiff.path}
               onClose={() => setDrawer(null)}
-              changeSet={completedTurnChangeSet}
             />
           )}
-          {drawer === "trace" && (
+          {effective.drawer === "trace" && (
             <ProviderTracePanel
-              key={traceFocusVersion}
-              state={reviewState === "failed" ? "failed" : "expanded"}
+              key={`trace-${activeSessionId}-${traceFocusVersion}`}
+              state={
+                !activePrimarySession || activePrimarySession.hasHistory === false
+                  ? "no-turns"
+                  : activePrimarySession.failureCode === "authorization_denied"
+                    ? "missing"
+                    : activeReview === "failed"
+                      ? "failed"
+                      : "expanded"
+              }
               onClose={() => setDrawer(null)}
             />
           )}
-          {drawer === "tools" && (
-            <ToolActivityPanel onClose={() => setDrawer(null)} focusRequest={toolFocusRequest} />
-          )}
-          {drawer === "terminal" && <TerminalPanel onClose={() => setDrawer(null)} />}
-        </div>
-        <aside className="workspace-gutter workspace-gutter-right">
-          {browserUseEnabled && (
-            <IconButton
-              icon="computer"
-              label="Show built-in browser"
-              active={rightRegion === "preview"}
-              onClick={() => {
-                setRightRegion(rightRegion === "preview" ? null : "preview");
-                setNavigation(null);
-                setActiveFile(null);
-                setActiveChild(null);
-              }}
+          {effective.drawer === "tools" && (
+            <ToolActivityPanel
+              key={`tools-${activeSessionId}-${presentation.tools}`}
+              state={presentation.tools}
+              onClose={() => setDrawer(null)}
+              focusRequest={toolFocusRequest}
             />
           )}
-          <IconButton
-            icon="panel-right"
-            label="Show review"
-            active={rightRegion === "review"}
-            onClick={() => setRightRegion(rightRegion === "review" ? null : "review")}
-          />
-          <IconButton
-            icon="agent"
-            label="Show child sessions"
-            active={rightRegion === "children"}
-            onClick={() => setRightRegion(rightRegion === "children" ? null : "children")}
-          />
-        </aside>
-      </div>
-      <footer className="workspace-statusbar">
-        {statusbarContent ?? (
-          <>
-            <div>
-              {gitAvailable && (
-                <>
-                  <code>codex/workspace-design</code>
-                  <b>3 changes</b>
-                  <span>+308</span>
-                  <i>−8</i>
-                </>
-              )}
-            </div>
-            <div>
-              <McpLoadingStatus settled={3} total={5} connected={2} failed={1} />
-              <RemoteServerStatus configured connected />
-              <span className="workspace-running-session-status is-running" title="2 running">
-                <i aria-hidden="true" />
-                <code>2 running</code>
-              </span>
-            </div>
-          </>
+          {effective.drawer === "terminal" && <TerminalPanel onClose={() => setDrawer(null)} />}
+        </div>
+        {effective.gutters && (
+          <aside className="workspace-gutter workspace-gutter-right">
+            {browserUseEnabled && (
+              <IconButton
+                icon="computer"
+                label="Show built-in browser"
+                active={rightRegion === "preview"}
+                onClick={() => {
+                  setRightRegion(rightRegion === "preview" ? null : "preview");
+                  setNavigation(null);
+                  setActiveFile(null);
+                  setActiveChild(null);
+                }}
+              />
+            )}
+            <IconButton
+              icon="panel-right"
+              label="Show review"
+              active={effective.rightRegion === "review"}
+              attention={
+                activePrimarySession &&
+                isWaiting(activePrimarySession) &&
+                effective.rightRegion !== "review"
+              }
+              onClick={() => setRightRegion(rightRegion === "review" ? null : "review")}
+            />
+            <IconButton
+              icon="agent"
+              label="Show child sessions"
+              active={effective.rightRegion === "children"}
+              attention={
+                visibleChildSessions.some((child) => child.state === "approval") &&
+                effective.rightRegion !== "children"
+              }
+              onClick={() => setRightRegion(rightRegion === "children" ? null : "children")}
+            />
+          </aside>
         )}
-      </footer>
+      </div>
+      <WorkspaceFooter
+        sessions={sessionList.items}
+        gitAvailable={gitAvailable}
+        showDetails={effective.gutters}
+      >
+        {statusbarContent}
+      </WorkspaceFooter>
       <DialogWindowConfirmation
         open={Boolean(archiveRequest)}
         sessionTitle={archiveRequest?.session?.title}
         onCancel={() => setArchiveRequest(null)}
         onConfirm={() => {
-          archiveRequest?.confirm();
+          conversationSessions.clearDraft(archiveRequest.session.id);
+          archiveRequest.confirm();
           setArchiveRequest(null);
         }}
       />
@@ -444,6 +585,10 @@ export function WorkspaceWindow({
   return ubuntu ? (
     <NativeMenuSpecimen
       presentation="ubuntu"
+      sessionContext={presentation.menu}
+      selection={selection}
+      onSelectionChange={changeSelection}
+      gitAvailable={gitAvailable}
       browserUseEnabled={browserUseEnabled}
       renderPreview={({ menus, context, onCommand }) => (
         <WindowsMenuBar
@@ -452,6 +597,22 @@ export function WorkspaceWindow({
           context={`${context}-${windowActive}`}
           menus={{
             ...menus,
+            Navigate: menus.Navigate.map((item) => {
+              if (!["Sessions", "Archived Sessions"].includes(item?.label)) return item;
+              const list =
+                item.label === "Sessions" ? sessionList.items : sessionList.archivedItems;
+              return {
+                ...item,
+                children: list.length
+                  ? list.map((session) => ({
+                      label: session.title,
+                      checked: session.id === activeSessionId,
+                      radio: true,
+                      action: () => selectSession(session),
+                    }))
+                  : [{ label: `No ${item.label}`, disabled: true }],
+              };
+            }),
             View: menus.View.map((item) =>
               item?.checked === undefined
                 ? item
@@ -485,7 +646,27 @@ export function WorkspaceWindow({
               "Provider Trace": "trace",
               "Tool Activity": "tools",
             };
-            if (destinations[item.label])
+            if (item.radio) return;
+            const sessionCommand = {
+              "New Session…": "create",
+              "Rename Session…": "rename",
+              "Archive Session…": "archive",
+              "Restore Archived Session…": "restore",
+              "Delete Archived Session Permanently…": "delete",
+            }[item.label];
+            if (sessionCommand) sessionCommands.current?.[sessionCommand]();
+            else if (item.label === "Focus Conversation") {
+              selectSession(activePrimarySession);
+              focusInWindow(".workspace-composer textarea");
+            } else if (item.label === "Stop Current Turn") changeTurn(false);
+            else if (
+              item.label === "Show Pending Approval" ||
+              item.label === "Show Pending Question"
+            ) {
+              selectSession(activePrimarySession);
+              setRightRegion("review");
+              focusInWindow(".workspace-approval-card, .workspace-question-card");
+            } else if (destinations[item.label])
               setNavigation((value) =>
                 value === destinations[item.label] ? null : destinations[item.label],
               );
@@ -506,7 +687,7 @@ export function WorkspaceWindow({
           currentContent={
             <ContentSwitcher
               currentItem={currentContent}
-              items={recentContent}
+              items={recentItems}
               onSelect={selectContent}
             />
           }
@@ -546,7 +727,7 @@ export function WorkspaceWindow({
         <ProjectSwitcher projects={projectSwitcherProjects} />
         <ContentSwitcher
           currentItem={currentContent}
-          items={recentContent}
+          items={recentItems}
           onSelect={selectContent}
         />
         <div className="workspace-titlebar-actions">
@@ -562,9 +743,3 @@ export function WorkspaceWindow({
     )
   );
 }
-
-/**
- * Compact IntelliJ-style MCP startup feedback for the workspace footer.
- * `settled` includes both connected and terminally failed servers so the
- * indicator can always reach completion even when one server is unavailable.
- */

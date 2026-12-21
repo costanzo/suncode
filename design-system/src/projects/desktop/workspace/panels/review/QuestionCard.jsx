@@ -37,8 +37,8 @@ export function QuestionCard({ questions, outcome = "success", onResolved }) {
         setStatus("error");
         setError(
           action === "skip"
-            ? "Couldn't skip the questions. Your answers are saved. Try again."
-            : "Couldn't submit your answers. Your answers are saved. Try again.",
+            ? "Couldn’t skip the questions. Your answers are saved. Try again."
+            : "Couldn’t submit your answers. Your answers are saved. Try again.",
         );
         return;
       }
@@ -56,10 +56,10 @@ export function QuestionCard({ questions, outcome = "success", onResolved }) {
           disabled={submitting || !answered}
           onClick={() => resolve("submit")}
         >
-          {status === "submit" ? "Submitting…" : "Submit answers"}
+          {size === "md" && status === "submit" ? "Submitting…" : "Submit answers"}
         </Button>
         <Button size={size} variant="danger" disabled={submitting} onClick={() => resolve("skip")}>
-          {status === "skip" ? "Skipping…" : "Skip"}
+          {size === "md" && status === "skip" ? "Skipping…" : "Skip"}
         </Button>
       </>
     );
@@ -67,9 +67,18 @@ export function QuestionCard({ questions, outcome = "success", onResolved }) {
 
   return (
     <>
-      <div className="workspace-question-card" aria-busy={submitting}>
+      <div
+        className="workspace-question-card"
+        role="group"
+        tabIndex={-1}
+        aria-label="Clarification needed"
+        aria-busy={submitting}
+      >
         <header className="workspace-question-card-heading">
-          <strong>Clarification needed</strong>
+          <div>
+            <strong>Clarification needed</strong>
+            <span>The agent is waiting for your answer</span>
+          </div>
           <button
             type="button"
             className="workspace-icon-button"
@@ -92,43 +101,47 @@ export function QuestionCard({ questions, outcome = "success", onResolved }) {
           </p>
         )}
         <footer className="workspace-question-actions">{actions("sm")}</footer>
+        {submitting && !expanded && (
+          <small role="status">{status === "skip" ? "Skipping…" : "Submitting…"}</small>
+        )}
       </div>
-      {createPortal(
-        <Modal
-          open={expanded}
-          title="Answer questions"
-          description={`${questions.length} ${questions.length === 1 ? "question" : "questions"} · Current session`}
-          onClose={close}
-          closeOnBackdrop={false}
-          className="workspace-question-window"
-          actions={
-            <div className="workspace-question-window-footer">
-              {error && (
-                <p className="workspace-question-error" role="alert">
-                  {error}
-                </p>
-              )}
-              <div className="workspace-question-window-actions">
-                <span role="status" aria-live="polite">
-                  {answered} of {questions.length} answered
-                </span>
-                <div>{actions("md")}</div>
+      {expanded &&
+        createPortal(
+          <Modal
+            open={expanded}
+            title="Answer questions"
+            description={`${questions.length} ${questions.length === 1 ? "question" : "questions"} · Current session`}
+            onClose={close}
+            closeOnBackdrop={false}
+            className="workspace-question-window"
+            actions={
+              <div className="workspace-question-window-footer">
+                {error && (
+                  <p className="workspace-question-error" role="alert">
+                    {error}
+                  </p>
+                )}
+                <div className="workspace-question-window-actions">
+                  <span role="status" aria-live="polite">
+                    {answered} of {questions.length} answered
+                  </span>
+                  <div>{actions("md")}</div>
+                </div>
               </div>
+            }
+          >
+            <div className="workspace-question-window-body" aria-busy={submitting}>
+              <QuestionFields
+                expanded
+                questions={questions}
+                answers={answers}
+                onChange={updateAnswer}
+                disabled={submitting}
+              />
             </div>
-          }
-        >
-          <div className="workspace-question-window-body" aria-busy={submitting}>
-            <QuestionFields
-              expanded
-              questions={questions}
-              answers={answers}
-              onChange={updateAnswer}
-              disabled={submitting}
-            />
-          </div>
-        </Modal>,
-        document.body,
-      )}
+          </Modal>,
+          document.body,
+        )}
     </>
   );
 }

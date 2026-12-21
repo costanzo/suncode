@@ -85,7 +85,7 @@ const sessionGuides = {
       logic: [
         "Idle means the session is ready but no turn is executing.",
         "Running covers an active turn, including the no-changes-yet variant.",
-        "Approval, answer-needed, and failed map directly to Review panel states.",
+        "A running turn, pending approval or pending question disables Archive. Waiting sessions count as active.",
       ],
     },
   },
@@ -117,29 +117,29 @@ export function WorkspaceSessionsPage() {
   const [archiveRequest, setArchiveRequest] = useState(null);
   const noSessions = [];
   const sessionsWithoutPins = [
-    { title: "Provider migration review", time: "Yesterday" },
+    { title: "Provider migration review", time: "1d ago" },
     { title: "Desktop navigation polish", time: "Aug 26" },
   ];
   const sessionsWithPins = [
-    { title: "Workspace information architecture", time: "2 min ago", pinned: true },
-    { title: "Provider migration review", time: "Yesterday", pinned: true },
+    { title: "Workspace information architecture", time: "2m ago", pinned: true },
+    { title: "Provider migration review", time: "1d ago", pinned: true },
     { title: "Desktop navigation polish", time: "Aug 26" },
   ];
   const sessionsByAgentStatus = [
     { title: "Idle session", time: "Just now", status: "idle" },
-    { title: "Workspace indexing", time: "1 min ago", status: "running" },
-    { title: "Production build approval", time: "4 min ago", status: "approval" },
-    { title: "Layout decision needed", time: "12 min ago", status: "question" },
-    { title: "Provider request failed", time: "Yesterday", status: "failed" },
+    { title: "Workspace indexing", time: "1m ago", status: "running" },
+    { title: "Production build approval", time: "4m ago", status: "approval" },
+    { title: "Layout decision needed", time: "12m ago", status: "question" },
+    { title: "Provider request failed", time: "1d ago", status: "failed" },
   ];
   const activeSessionsWithArchive = [
     {
       title: "Workspace information architecture",
-      time: "2 min ago",
+      time: "2m ago",
       pinned: true,
       status: "running",
     },
-    { title: "Provider migration review", time: "Yesterday", status: "approval" },
+    { title: "Provider migration review", time: "1d ago", status: "approval" },
     { title: "Desktop navigation polish", time: "Aug 26" },
   ];
   const states = [
@@ -202,7 +202,7 @@ export function WorkspaceSessionsPage() {
                 <SessionPanel
                   standalone
                   initialSessions={state.sessions}
-                  initialArchivedSessions={state.archivedSessions}
+                  initialArchivedSessions={state.archivedSessions ?? []}
                   onArchiveRequest={setArchiveRequest}
                 />
               </WorkspaceGuideState>

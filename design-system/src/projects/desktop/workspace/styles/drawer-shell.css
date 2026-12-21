@@ -45,6 +45,13 @@
   border-bottom: 1px solid var(--border);
 }
 
+.workspace-git {
+  container: workspace-git / inline-size;
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+  min-width: 0;
+}
+
 .workspace-git > header {
   grid-template-columns:
     16px 8px minmax(0, 190px) 8px 1px 8px max-content minmax(0, 1fr)
@@ -124,9 +131,14 @@
 
 .workspace-git-body {
   display: grid;
-  grid-template-columns: clamp(228px, calc(28% - 22px), 300px) 1px minmax(0, 1fr);
-  height: calc(var(--workspace-git-height) - 37px);
-  min-height: calc(var(--workspace-git-height) - 37px);
+  grid-template-columns:
+    clamp(
+      var(--workspace-diff-list-min),
+      calc((100% - 80px) * 0.24),
+      var(--workspace-diff-list-max)
+    )
+    1px minmax(0, 1fr);
+  min-height: 0;
 }
 
 .workspace-git-body::before {
@@ -134,6 +146,37 @@
   grid-row: 1;
   background: var(--border);
   content: "";
+}
+
+/* Avalonia measures the drawer itself, independent of the review page's side rail. */
+@container workspace-git (width < 980px) {
+  .workspace-git:not(.workspace-turn-diff) > header {
+    display: flex;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .workspace-git > header > .workspace-git-divider,
+  .workspace-git > header > .workspace-scope {
+    display: none;
+  }
+
+  .workspace-git:not(.workspace-turn-diff) > header > strong {
+    width: clamp(48px, calc(100cqi - 465px), 190px);
+    margin-right: auto;
+  }
+
+  .workspace-git:not(.workspace-turn-diff) > header > input {
+    width: 210px;
+  }
+
+  .workspace-git > header > .workspace-icon-button {
+    flex-shrink: 0;
+  }
+
+  .workspace-git > .workspace-git-body {
+    min-width: 0;
+  }
 }
 
 .workspace-trace-body {

@@ -4,15 +4,16 @@ export const primarySessions = [
   {
     id: "workspace-information-architecture",
     title: "Workspace information architecture",
-    time: "2 min ago",
+    time: "2m ago",
     pinned: true,
     status: "running",
   },
   {
     id: "provider-migration-review",
     title: "Provider migration review",
-    time: "Yesterday",
+    time: "1d ago",
     status: "approval",
+    tools: "build",
   },
   {
     id: "desktop-navigation-polish",
@@ -20,17 +21,29 @@ export const primarySessions = [
     time: "Aug 26",
     status: "idle",
   },
+  {
+    id: "provider-request-failed",
+    title: "Provider connection check",
+    time: "Aug 25",
+    status: "failed",
+    changes: [],
+    todos: [],
+  },
 ];
 
 export const archivedSessions = [
   {
     id: "legacy-cli-session",
+    changes: [],
+    todos: [],
     title: "Legacy CLI session",
     time: "Aug 18",
     archived: true,
   },
   {
     id: "release-notes-draft",
+    changes: [],
+    todos: [],
     title: "Release notes draft",
     time: "Aug 12",
     archived: true,
@@ -61,7 +74,7 @@ export const childSessions = [
     title: "Map session contract changes",
     task: "Identify the SDK and persistence contracts required for parent and child session relationships without implementing them.",
     state: "completed",
-    time: "4 min ago",
+    time: "4m ago",
     duration: "1m 12s",
     toolCalls: 6,
     model: "gpt-5.6-sol",
@@ -75,7 +88,7 @@ export const childSessions = [
     title: "Validate focused design build",
     task: "Run the focused design-system verification after the parent session finishes the UI specimen.",
     state: "approval",
-    time: "7 min ago",
+    time: "7m ago",
     duration: "24s",
     toolCalls: 2,
     model: "gpt-5.6-sol",
@@ -89,7 +102,7 @@ export const childSessions = [
     title: "Inspect compact-width layout",
     task: "Check the child-session detail at the compact workspace breakpoint.",
     state: "failed",
-    time: "12 min ago",
+    time: "12m ago",
     duration: "16s",
     toolCalls: 1,
     model: "gpt-5.6-sol",
@@ -103,6 +116,9 @@ export const childSessionStateLabels = {
   failed: "Failed",
 };
 const sessions = primarySessions;
+
+export const isWaiting = (session) => ["approval", "question"].includes(session.status);
+export const isTurnActive = (session) => session.status === "running" || isWaiting(session);
 
 export const sessionStatusLabels = {
   running: "Agent running",

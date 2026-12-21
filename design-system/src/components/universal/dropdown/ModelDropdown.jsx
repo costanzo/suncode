@@ -1,14 +1,22 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Icon } from "../../../shared/Icon.jsx";
 
-export function ModelDropdown({ groups, initialValue, ariaLabel = "Model", className = "" }) {
+export function ModelDropdown({
+  groups,
+  initialValue,
+  value,
+  onChange,
+  ariaLabel = "Model",
+  className = "",
+}) {
   const initialGroup = useMemo(
-    () => groups.find((group) => group.models.includes(initialValue)) ?? groups[0],
-    [groups, initialValue],
+    () => groups.find((group) => group.models.includes(value ?? initialValue)) ?? groups[0],
+    [groups, initialValue, value],
   );
   const [open, setOpen] = useState(false);
   const [activeProvider, setActiveProvider] = useState(initialGroup.id);
-  const [model, setModel] = useState(initialValue ?? initialGroup.models[0]);
+  const [localModel, setModel] = useState(initialValue ?? initialGroup.models[0]);
+  const model = value ?? localModel;
   const rootRef = useRef(null);
   const triggerId = useId();
   const selectedGroup = groups.find((group) => group.id === activeProvider) ?? groups[0];
@@ -38,7 +46,10 @@ export function ModelDropdown({ groups, initialValue, ariaLabel = "Model", class
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={`${triggerId}-menu`}
-        onClick={() => setOpen(!open)}
+        onClick={() => {
+          if (!open && value !== undefined) setActiveProvider(initialGroup.id);
+          setOpen(!open);
+        }}
       >
         <span>{model}</span>
         <Icon name="chevron-right" size={12} className={open ? "is-open" : ""} />
@@ -80,7 +91,10 @@ export function ModelDropdown({ groups, initialValue, ariaLabel = "Model", class
                   aria-checked={model === option}
                   className={`dropdown-option ${model === option ? "is-selected" : ""}`}
                   onClick={() => {
-                    setModel(option);
+                    if (option !== model) {
+                      setModel(option);
+                      onChange?.(option);
+                    }
                     setOpen(false);
                   }}
                 >

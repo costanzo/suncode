@@ -2,19 +2,15 @@ import { useState } from "react";
 import { Icon } from "../../../../shared/Icon.jsx";
 
 function formatContextTokens(value) {
-  if (value >= 1000) return `${(value / 1000).toFixed(value >= 10000 ? 1 : 1)}k`;
+  if (value == null) return "--";
+  if (value >= 1_000_000) return `${Number((value / 1_000_000).toFixed(1))}m`;
+  if (value >= 1_000) return `${Number((value / 1_000).toFixed(1))}k`;
   return `${value}`;
 }
 
-export function ContextUsage({
-  used = 18420,
-  limit = 32768,
-  input = 15240,
-  output = 3180,
-  cached = 0,
-}) {
+export function ContextUsage({ limit, input, output, cached }) {
   const [expanded, setExpanded] = useState(false);
-  const percentage = limit > 0 ? Math.min(100, Math.max(0, (used / limit) * 100)) : null;
+  const percentage = input != null && limit > 0 ? Math.min(100, (input * 100) / limit) : null;
   const tone =
     percentage === null
       ? "unknown"
@@ -26,7 +22,7 @@ export function ContextUsage({
   const valueLabel =
     percentage === null
       ? "Unavailable"
-      : `${formatContextTokens(used)} / ${formatContextTokens(limit)} tokens`;
+      : `${formatContextTokens(input)} / ${formatContextTokens(limit)} tokens`;
 
   return (
     <section className={`workspace-context-usage is-${tone}`} aria-label="Context window usage">
@@ -38,7 +34,7 @@ export function ContextUsage({
       >
         <span>
           <small>CONTEXT WINDOW</small>
-          <strong>{valueLabel}</strong>
+          <strong title={valueLabel}>{valueLabel}</strong>
         </span>
         <b>{percentage === null ? "--" : `${Math.round(percentage)}%`}</b>
         <Icon name="chevron-right" size={12} />
@@ -49,11 +45,12 @@ export function ContextUsage({
         aria-label="Context window used"
         aria-valuemin="0"
         aria-valuemax="100"
-        aria-valuenow={percentage === null ? undefined : Math.round(percentage)}
+        aria-valuenow={Math.round(percentage ?? 0)}
+        aria-valuetext={percentage === null ? "Unavailable" : undefined}
       >
         <span style={{ width: `${percentage ?? 0}%` }} />
       </div>
-      {expanded && percentage !== null && (
+      {expanded && (
         <dl className="workspace-context-usage-details">
           <div>
             <dt>Input</dt>

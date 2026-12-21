@@ -291,7 +291,8 @@ export const primaryModules = [
               {
                 path: "/projects/desktop/workspace/conversation",
                 label: "Conversation",
-                keywords: "messages tools composer model reasoning",
+                keywords:
+                  "messages tools composer model reasoning follow-up steering queue attachments",
               },
               {
                 path: "/projects/desktop/workspace/editor",
@@ -302,7 +303,8 @@ export const primaryModules = [
               {
                 path: "/projects/desktop/workspace/review",
                 label: "Review",
-                keywords: "agent process approvals questions checkpoints undo",
+                keywords:
+                  "agent process approvals full control questions turn changes diff usage todo",
               },
               {
                 path: "/projects/desktop/workspace/source-control",
@@ -313,7 +315,7 @@ export const primaryModules = [
                 path: "/projects/desktop/workspace/diff-reviewer",
                 label: "Diff Reviewer",
                 keywords:
-                  "git changed files tree side by side comparison window difference navigation",
+                  "git turn changes historical diff changed files tree side by side comparison window difference navigation",
               },
               {
                 path: "/projects/desktop/workspace/provider-trace",

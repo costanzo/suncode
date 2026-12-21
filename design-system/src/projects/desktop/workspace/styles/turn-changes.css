@@ -1,6 +1,6 @@
 .workspace-turn-changes {
   display: grid;
-  margin-top: 8px;
+  grid-template-columns: minmax(0, 1fr);
   background: var(--surface-raised);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -68,14 +68,32 @@
 
 .workspace-turn-changes-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   max-height: 164px;
   margin: 0 10px 8px;
   overflow-y: auto;
   border-top: 1px solid var(--border);
 }
 
+.workspace-turn-changes-list > button {
+  width: 100%;
+  border-inline: 0;
+  border-top: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.workspace-turn-changes-list > button:hover code {
+  color: var(--text);
+}
+
+.workspace-turn-changes-list > button:focus-visible {
+  outline-offset: -2px;
+}
+
 .workspace-review-divider {
   height: 1px;
-  margin: 12px 0;
+  margin-block: 14px 2px;
   background: var(--border);
 }

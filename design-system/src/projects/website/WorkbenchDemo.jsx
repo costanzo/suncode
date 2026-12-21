@@ -29,11 +29,11 @@ const steps = [
   {
     label: "Inspect the changes",
     heading: "See what changed",
-    text: "Browse the example diff. Checkpoint undo covers file edits, with conflict checks. Commands and external effects have separate boundaries.",
+    text: "Inspect the retained changes from this turn. Select a file to compare its contents before and after the turn.",
     conversation: "content-waiting",
     progress: "The layout changes are complete.",
     review: "completed",
-    drawer: "git",
+    drawer: "turn-diff",
   },
 ];
 
@@ -46,7 +46,8 @@ export function WorkbenchDemo() {
   const showDecision = (decision) => {
     const messages = {
       "allow-once": "Example decision recorded. This build would be allowed once.",
-      "allow-session": "Example decision recorded. This build would be allowed for this session.",
+      "allow-session":
+        "Example decision recorded. This decision would enable Full Control for this session until turned off.",
       deny: "Example decision recorded. This build would be denied.",
     };
     setNotice(messages[decision]);

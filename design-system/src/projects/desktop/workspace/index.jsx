@@ -1,6 +1,7 @@
 import { ModuleLink, PageHeader, Section } from "../../../shared/PagePrimitives.jsx";
 import { Icon } from "../../../shared/Icon.jsx";
 import { McpLoadingStatus, RemoteServerStatus, WorkspaceWindow } from "./shell/index.js";
+import { SessionCounts } from "./shell/WorkspaceFooter.jsx";
 import { WindowSizeNote } from "../WindowSizeNote.jsx";
 import { NativeMenuSpecimen } from "./shell/NativeMenuSpecimen.jsx";
 import { DockMenuSpecimen } from "./shell/DockMenuSpecimen.jsx";
@@ -79,7 +80,7 @@ export function WorkspacePage() {
       <Section
         id="workspace-native-menu"
         title="Native IDE menu bar"
-        description="Project windows expose existing SunCode actions through a native menu bar. Menus refresh when opened so session, model, checkpoint, and pane state stays truthful."
+        description="Project windows expose existing SunCode actions through a native menu bar. Menus refresh when opened so session, model, approval, and pane state stays truthful."
       >
         <NativeMenuSpecimen />
       </Section>
@@ -124,29 +125,26 @@ export function WorkspacePage() {
             </div>
             <div className="workspace-mcp-specimen-footer">
               <McpLoadingStatus settled={2} total={5} connected={2} />
-              <code>gpt-5.6-sol</code>
+              <SessionCounts running={0} waiting={0} />
             </div>
           </div>
           <div className="workspace-mcp-specimen">
             <div className="workspace-mcp-specimen-label">
               <strong>Partial failure</strong>
-              <span>Failed servers count as settled; chat remains available.</span>
+              <span>Failed servers count as settled. Chat stays available.</span>
             </div>
             <div className="workspace-mcp-specimen-footer">
               <McpLoadingStatus settled={4} total={5} connected={3} failed={1} />
-              <code>gpt-5.6-sol</code>
+              <SessionCounts running={0} waiting={0} />
             </div>
           </div>
           <div className="workspace-mcp-specimen">
             <div className="workspace-mcp-specimen-label">
               <strong>Complete</strong>
-              <span>All servers are connected or terminally failed.</span>
+              <span>The MCP indicator disappears when all servers have settled.</span>
             </div>
-            <div className="workspace-mcp-specimen-footer is-complete">
-              <span className="workspace-mcp-complete-note">
-                Footer returns to its normal quiet state.
-              </span>
-              <code>gpt-5.6-sol</code>
+            <div className="workspace-mcp-specimen-footer">
+              <SessionCounts running={0} waiting={0} />
             </div>
           </div>
         </div>
@@ -167,7 +165,6 @@ export function WorkspacePage() {
               title="OpenAI / gpt-5.6-sol: 12.4 KiB uploaded, 84.2 KiB downloaded"
             >
               <span>↑ 12.4 KiB/s&nbsp;&nbsp; ↓ 84.2 KiB/s</span>
-              <code>gpt-5.6-sol</code>
             </div>
           </div>
           <div className="workspace-mcp-specimen">
@@ -175,49 +172,39 @@ export function WorkspacePage() {
               <strong>Idle</strong>
               <span>Zero rates stay visible between provider exchanges.</span>
             </div>
-            <div className="workspace-mcp-specimen-footer is-complete">
+            <div className="workspace-mcp-specimen-footer">
               <span className="workspace-provider-traffic-zero">↑ 0 B/s&nbsp;&nbsp; ↓ 0 B/s</span>
-              <code>gpt-5.6-sol</code>
             </div>
           </div>
         </div>
       </Section>
       <Section
         id="workspace-running-session-status"
-        title="Running session count"
-        description="The project footer keeps the session count visible while a project is open, including when no session is running."
+        title="Running and waiting sessions"
+        description="Running includes sessions waiting for approval or an answer. Waiting appears only while a decision is pending."
       >
         <div className="workspace-mcp-specimen-grid">
-          <div className="workspace-mcp-specimen">
-            <div className="workspace-mcp-specimen-label">
-              <strong>Idle</strong>
-              <span>A single static dot precedes the zero count.</span>
+          {[
+            ["Idle", "One static dot remains visible.", 0, 0],
+            ["Active", "The running dot pulses during active turns.", 2, 0],
+            ["Waiting for input", "One of the two active sessions needs a decision.", 2, 1],
+          ].map(([title, detail, running, waiting]) => (
+            <div className="workspace-mcp-specimen" key={title}>
+              <div className="workspace-mcp-specimen-label">
+                <strong>{title}</strong>
+                <span>{detail}</span>
+              </div>
+              <div className="workspace-mcp-specimen-footer workspace-running-session-specimen">
+                <SessionCounts running={running} waiting={waiting} />
+              </div>
             </div>
-            <div className="workspace-mcp-specimen-footer workspace-running-session-specimen">
-              <span className="workspace-running-session-status">
-                <i aria-hidden="true" />
-                <code>0 running</code>
-              </span>
-            </div>
-          </div>
-          <div className="workspace-mcp-specimen">
-            <div className="workspace-mcp-specimen-label">
-              <strong>Active</strong>
-              <span>The original running pulse returns while sessions are active.</span>
-            </div>
-            <div className="workspace-mcp-specimen-footer workspace-running-session-specimen">
-              <span className="workspace-running-session-status is-running">
-                <i aria-hidden="true" />
-                <code>2 running</code>
-              </span>
-            </div>
-          </div>
+          ))}
         </div>
       </Section>
       <Section
         id="workspace-remote-server-status"
         title="Remote Server footer status"
-        description="The footer stays empty when no Remote Server is configured, and shows a compact connection state once a server has been configured."
+        description="The Remote Server indicator appears when a server is configured."
       >
         <div className="workspace-mcp-specimen-grid">
           <div className="workspace-mcp-specimen">
@@ -232,7 +219,7 @@ export function WorkspacePage() {
           <div className="workspace-mcp-specimen">
             <div className="workspace-mcp-specimen-label">
               <strong>Connected</strong>
-              <span>Server icon and success state confirm the active connection.</span>
+              <span>A success dot marks an active connection.</span>
             </div>
             <div className="workspace-mcp-specimen-footer workspace-remote-server-specimen">
               <RemoteServerStatus configured connected />
@@ -240,8 +227,11 @@ export function WorkspacePage() {
           </div>
           <div className="workspace-mcp-specimen">
             <div className="workspace-mcp-specimen-label">
-              <strong>Disconnected</strong>
-              <span>Configured server remains visible with a warning state.</span>
+              <strong>Connecting or disconnected</strong>
+              <span>A muted dot remains visible while connecting or disconnected.</span>
+            </div>
+            <div className="workspace-mcp-specimen-footer workspace-remote-server-specimen">
+              <RemoteServerStatus configured connecting />
             </div>
             <div className="workspace-mcp-specimen-footer workspace-remote-server-specimen">
               <RemoteServerStatus configured />

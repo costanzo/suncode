@@ -55,6 +55,8 @@ export function QuestionWindowSpecimen() {
         key={`${example}-${outcome}-${revision}`}
         standalone
         state="question"
+        changes={[]}
+        todos={[]}
         questions={examples[example]}
         questionOutcome={outcome}
         onQuestionResolved={setResult}

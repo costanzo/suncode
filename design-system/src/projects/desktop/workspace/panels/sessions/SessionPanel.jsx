@@ -1,27 +1,42 @@
-import { useState } from "react";
+import { useImperativeHandle, useState } from "react";
 
 import { ConfirmationDialog, Modal } from "../../../../../components/universal/modal/index.js";
 import { Icon } from "../../../../../shared/Icon.jsx";
 
 import {
   archivedSessions,
+  isTurnActive,
   primarySessions as sessions,
   sessionStatusLabels,
 } from "../../data/sessions.js";
 import { IconButton } from "../../shared/IconButton.jsx";
 
+export function useSessionList(
+  initialSessions = sessions,
+  initialArchivedSessions = archivedSessions,
+) {
+  const [items, setItems] = useState(initialSessions);
+  const [archivedItems, setArchivedItems] = useState(initialArchivedSessions);
+  return { items, setItems, archivedItems, setArchivedItems };
+}
+
 export function SessionPanel({
+  ref,
+  dialogsOnly = false,
   compact = false,
   standalone = false,
   initialSessions = sessions,
   initialArchivedSessions = archivedSessions,
   selectedSessionId,
+  selectedModel,
+  sessionList,
+  onDeleteSession,
   onArchiveRequest,
   onSelectSession,
 }) {
   const [selected, setSelected] = useState(0);
-  const [items, setItems] = useState(initialSessions);
-  const [archivedItems, setArchivedItems] = useState(initialArchivedSessions);
+  const localList = useSessionList(initialSessions, initialArchivedSessions);
+  const { items, setItems, archivedItems, setArchivedItems } = sessionList ?? localList;
   const [menu, setMenu] = useState(null);
   const [archivedMenu, setArchivedMenu] = useState(null);
   const [archiveDrawerOpen, setArchiveDrawerOpen] = useState(false);
@@ -38,7 +53,17 @@ export function SessionPanel({
   const confirmCreate = () => {
     const title = newTitle.trim();
     if (!title) return;
-    setItems((current) => [{ title, time: "Just now" }, ...current]);
+    const session = {
+      id: crypto.randomUUID(),
+      title,
+      time: "Just now",
+      status: "idle",
+      empty: true,
+      hasHistory: false,
+      model: selectedModel,
+    };
+    setItems((current) => [session, ...current]);
+    onSelectSession?.(session);
     setSelected(0);
     setCreateOpen(false);
   };
@@ -66,6 +91,7 @@ export function SessionPanel({
     setMenu(null);
   };
   const openArchiveConfirmation = (index) => {
+    if (isTurnActive(items[index])) return;
     setMenu(null);
     onArchiveRequest?.({
       session: items[index],
@@ -97,9 +123,126 @@ export function SessionPanel({
       onSelectSession?.(restored);
     } else {
       setArchivedItems((current) => current.filter((_, itemIndex) => itemIndex !== index));
+      if (archivedItems.length === 1) setArchiveDrawerOpen(false);
+      onDeleteSession?.(session);
     }
     setConfirmation(null);
   };
+  // The title bar uses the same actions even when the sidebar is hidden.
+  useImperativeHandle(ref, () => {
+    const active = items.findIndex((item) => item.id === selectedSessionId);
+    const archived = archivedItems.findIndex((item) => item.id === selectedSessionId);
+    return {
+      create: createSession,
+      rename: () => active >= 0 && openRename(active),
+      archive: () => active >= 0 && openArchiveConfirmation(active),
+      restore: () => archived >= 0 && openRestoreConfirmation(archived),
+      delete: () => archived >= 0 && openDeleteConfirmation(archived),
+    };
+  });
+  const dialogs = (
+    <>
+      <ConfirmationDialog
+        open={confirmation?.kind === "restore"}
+        title="Restore this session?"
+        description="It will return to the active session list and become editable again."
+        confirmLabel="Restore session"
+        confirmVariant="primary"
+        onCancel={() => setConfirmation(null)}
+        onConfirm={confirmArchivedAction}
+      >
+        <div className="confirmation-dialog-target">
+          <span>SESSION</span>
+          <strong>{confirmation?.session?.title}</strong>
+        </div>
+      </ConfirmationDialog>
+      <ConfirmationDialog
+        open={confirmation?.kind === "delete"}
+        title="Delete this session permanently?"
+        description="This permanently removes the conversation, child sessions, delegated work, and managed images from SunCode. It cannot be undone."
+        confirmLabel="Delete permanently"
+        onCancel={() => setConfirmation(null)}
+        onConfirm={confirmArchivedAction}
+      >
+        <div className="confirmation-dialog-target">
+          <span>SESSION</span>
+          <strong>{confirmation?.session?.title}</strong>
+        </div>
+      </ConfirmationDialog>
+      <Modal
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        title="New session"
+        description="Give this conversation a name before you begin"
+        className="workspace-session-modal"
+        actions={
+          <>
+            <button className="btn" onClick={() => setCreateOpen(false)}>
+              Cancel
+            </button>
+            <button className="btn btn-primary" onClick={confirmCreate} disabled={!newTitle.trim()}>
+              Create
+            </button>
+          </>
+        }
+      >
+        <input
+          id="new-session-name"
+          className="field"
+          aria-label="Session name"
+          value={newTitle}
+          onChange={(event) => setNewTitle(event.target.value)}
+          placeholder="e.g. Provider migration review"
+          onKeyDown={(event) => {
+            if (event.key === "Enter") confirmCreate();
+          }}
+        />
+      </Modal>
+      <Modal
+        open={renameOpen}
+        onClose={() => {
+          setRenameOpen(false);
+          setRenameIndex(null);
+        }}
+        title="Rename session"
+        description="Choose a new name for this conversation."
+        className="workspace-session-modal"
+        actions={
+          <>
+            <button
+              className="btn"
+              onClick={() => {
+                setRenameOpen(false);
+                setRenameIndex(null);
+              }}
+            >
+              Cancel
+            </button>
+            <button
+              className="btn btn-primary"
+              onClick={confirmRename}
+              disabled={!renameTitle.trim()}
+            >
+              Save
+            </button>
+          </>
+        }
+      >
+        <input
+          id="rename-session-name"
+          className="field"
+          aria-label="Session name"
+          value={renameTitle}
+          onChange={(event) => setRenameTitle(event.target.value)}
+          placeholder="e.g. Provider migration review"
+          onKeyDown={(event) => {
+            if (event.key === "Enter") confirmRename();
+          }}
+        />
+      </Modal>
+    </>
+  );
+  if (dialogsOnly) return dialogs;
   return (
     <aside
       className={`workspace-panel workspace-sessions ${compact ? "is-compact" : ""} ${standalone ? "is-standalone" : ""}`}
@@ -110,7 +253,7 @@ export function SessionPanel({
       </header>
       <div className="workspace-session-list">
         {items.map((session, index) => (
-          <div className="workspace-session-wrap" key={`${session.title}-${index}`}>
+          <div className="workspace-session-wrap" key={session.id ?? session.title}>
             <button
               type="button"
               className={`workspace-session ${
@@ -159,7 +302,11 @@ export function SessionPanel({
                 <button type="button" onClick={() => togglePin(index)}>
                   {session.pinned ? "Unpin" : "Pin"}
                 </button>
-                <button type="button" onClick={() => openArchiveConfirmation(index)}>
+                <button
+                  type="button"
+                  disabled={isTurnActive(session)}
+                  onClick={() => openArchiveConfirmation(index)}
+                >
                   Archive
                 </button>
               </div>
@@ -174,19 +321,21 @@ export function SessionPanel({
           </div>
         )}
       </div>
-      <button
-        type="button"
-        className={`workspace-archive-drawer-toggle ${archiveDrawerOpen ? "is-open" : ""}`}
-        aria-expanded={archiveDrawerOpen}
-        onClick={() => {
-          setArchiveDrawerOpen((open) => !open);
-          setArchivedMenu(null);
-        }}
-      >
-        <Icon name="arrow-up" size={13} />
-        <span>Archived sessions</span>
-        <small>{archivedItems.length}</small>
-      </button>
+      {archivedItems.length > 0 && (
+        <button
+          type="button"
+          className={`workspace-archive-drawer-toggle ${archiveDrawerOpen ? "is-open" : ""}`}
+          aria-expanded={archiveDrawerOpen}
+          onClick={() => {
+            setArchiveDrawerOpen((open) => !open);
+            setArchivedMenu(null);
+          }}
+        >
+          <Icon name="arrow-up" size={13} />
+          <span>Archived sessions</span>
+          <small>{archivedItems.length}</small>
+        </button>
+      )}
       {archiveDrawerOpen && (
         <div className="workspace-archived-drawer" aria-label="Archived sessions">
           <div className="workspace-archived-drawer-header">
@@ -205,7 +354,7 @@ export function SessionPanel({
               <div className="workspace-session-wrap" key={session.id ?? session.title}>
                 <button
                   type="button"
-                  className="workspace-session"
+                  className={`workspace-session ${selectedSessionId === session.id ? "is-selected" : ""}`}
                   onClick={() => onSelectSession?.(session)}
                 >
                   <span className="workspace-session-pin" />
@@ -249,104 +398,7 @@ export function SessionPanel({
           </div>
         </div>
       )}
-      <ConfirmationDialog
-        open={confirmation?.kind === "restore"}
-        title="Restore this session?"
-        description="It will return to the active session list and become editable again."
-        confirmLabel="Restore session"
-        confirmVariant="primary"
-        onCancel={() => setConfirmation(null)}
-        onConfirm={confirmArchivedAction}
-      >
-        <div className="confirmation-dialog-target">
-          <span>SESSION</span>
-          <strong>{confirmation?.session?.title}</strong>
-        </div>
-      </ConfirmationDialog>
-      <ConfirmationDialog
-        open={confirmation?.kind === "delete"}
-        title="Delete this session permanently?"
-        description="This permanently removes the conversation, child sessions, delegated work, and managed images from SunCode. It cannot be undone."
-        confirmLabel="Delete permanently"
-        onCancel={() => setConfirmation(null)}
-        onConfirm={confirmArchivedAction}
-      >
-        <div className="confirmation-dialog-target">
-          <span>SESSION</span>
-          <strong>{confirmation?.session?.title}</strong>
-        </div>
-      </ConfirmationDialog>
-      <Modal
-        open={createOpen}
-        onClose={() => setCreateOpen(false)}
-        title="New session"
-        description="Give this conversation a name before you begin."
-        className="workspace-session-modal"
-        actions={
-          <>
-            <button className="btn" onClick={() => setCreateOpen(false)}>
-              Cancel
-            </button>
-            <button className="btn btn-primary" onClick={confirmCreate} disabled={!newTitle.trim()}>
-              Create session
-            </button>
-          </>
-        }
-      >
-        <input
-          id="new-session-name"
-          className="field"
-          aria-label="Session name"
-          value={newTitle}
-          onChange={(event) => setNewTitle(event.target.value)}
-          placeholder="e.g. Provider migration review"
-          onKeyDown={(event) => {
-            if (event.key === "Enter") confirmCreate();
-          }}
-        />
-      </Modal>
-      <Modal
-        open={renameOpen}
-        onClose={() => {
-          setRenameOpen(false);
-          setRenameIndex(null);
-        }}
-        title="Rename session"
-        description="Choose a new name for this conversation."
-        className="workspace-session-modal"
-        actions={
-          <>
-            <button
-              className="btn"
-              onClick={() => {
-                setRenameOpen(false);
-                setRenameIndex(null);
-              }}
-            >
-              Cancel
-            </button>
-            <button
-              className="btn btn-primary"
-              onClick={confirmRename}
-              disabled={!renameTitle.trim()}
-            >
-              Save name
-            </button>
-          </>
-        }
-      >
-        <input
-          id="rename-session-name"
-          className="field"
-          aria-label="Session name"
-          value={renameTitle}
-          onChange={(event) => setRenameTitle(event.target.value)}
-          placeholder="e.g. Provider migration review"
-          onKeyDown={(event) => {
-            if (event.key === "Enter") confirmRename();
-          }}
-        />
-      </Modal>
+      {dialogs}
     </aside>
   );
 }

@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { PageHeader, Section } from "../../../../shared/PagePrimitives.jsx";
+import { TurnDiffPanel } from "../panels/source-control/index.js";
 import { WorkspaceGuideState } from "../WorkspaceGuide.jsx";
 import { longQueuedMessageText } from "../data/conversation.js";
 import { ConversationPanel, sampleConversationAttachments } from "../panels/conversation/index.js";
@@ -13,9 +14,9 @@ const conversationGuides = {
         "Use this state to understand why no messages are shown yet.",
       ],
       style: [
-        "The empty surface centers a 24px workspace icon with a 12px title.",
+        "The empty surface centers a 24px panel icon above an 18px semibold heading.",
         "Supporting text uses 10px muted type and a 1.5 line-height.",
-        "The conversation surface keeps 14px vertical and 24px horizontal padding.",
+        "The group uses 7px gaps and a 24px inset.",
       ],
       logic: [
         "No session is selected, so there is no conversation history to render.",
@@ -32,7 +33,7 @@ const conversationGuides = {
         "Use model and reasoning controls before submitting the turn.",
       ],
       style: [
-        "The new-session state uses the same centered empty treatment as no-session.",
+        "The conversation history stays blank until the first message is submitted.",
         "The composer is anchored at the bottom with a 16px radius and 1px strong border.",
         "Composer controls use 24px send and attachment buttons for compact reachability.",
       ],
@@ -44,17 +45,30 @@ const conversationGuides = {
       ],
     },
   },
+  archived: {
+    tabs: {
+      actions: [
+        "Read messages and copy a response.",
+        "Restore the session from Archived sessions before continuing the conversation.",
+      ],
+      style: ["The history fills the available height. The composer and queue are hidden."],
+      logic: [
+        "Archiving clears the draft and keeps submitted messages.",
+        "This example has no file changes, so the final response shows only its copy action and time.",
+      ],
+    },
+  },
   modelUnavailable: {
     tabs: {
       actions: [
         "Review the conversation history while the selected model remains unavailable.",
         "Open Settings and add the provider API key before starting another turn.",
-        "Choose a configured model when one is available in the model menu.",
+        "Choose OpenAI and gpt-5.6-sol to enable input, or choose DeepSeek and deepseek-v4-pro to try a text-only model.",
       ],
       style: [
         "The composer stays visible but uses a quiet warning strip to explain why sending is disabled.",
         "The textarea and send action use the disabled treatment without hiding the model selector.",
-        "The warning copy is compact and anchored to the composer rather than the message timeline.",
+        "The warning sits above the disabled text field.",
       ],
       logic: [
         "The selected model does not have a stored provider API key.",
@@ -68,7 +82,7 @@ const conversationGuides = {
       actions: [
         "Read user and assistant messages in chronological order.",
         "Use the latest duration label to distinguish an active turn from a completed turn.",
-        "Click the changes summary to open Source Control for the turn diff.",
+        "Select Changes to inspect the files recorded for that turn.",
       ],
       style: [
         "Assistant Markdown uses 14px type with a 1.6 line-height for comfortable reading.",
@@ -80,7 +94,7 @@ const conversationGuides = {
       logic: [
         "The session has content and is waiting for the next user submission.",
         "The conversation keeps submitted user messages and assistant responses in chronological order without per-turn divider metadata.",
-        "Turn changes summarize added, deleted, and edited files and link to the diff.",
+        "The final response links to the historical turn diff independently of Git. A turn without file changes omits the summary.",
         "The completion time is presented as a quiet local-time marker with an accessible exact timestamp tooltip.",
       ],
     },
@@ -115,7 +129,7 @@ const conversationGuides = {
         "The running indicator uses three 5px dots with staggered .12s delays.",
         "Each dot bounces in sequence beneath the conversation while the session is updating.",
         "Only the most recent running tool appears as a compact actionable row.",
-        "The composer stays available; the primary action queues input while the turn runs.",
+        "An empty composer shows Stop turn. Adding text or an image switches the action to Queue follow-up.",
       ],
       logic: [
         "The current session has content and an active turn is updating it.",
@@ -127,26 +141,20 @@ const conversationGuides = {
   followupSteering: {
     tabs: {
       actions: [
-        "Send normally (Enter) to add text and images to Up next as a follow-up for after this turn.",
-        "Choose Steer now on the right of a specific queued message to include it in the next model request of the current turn.",
-        "Use Take back and edit or Remove on a queued row; text and images move together.",
-        "Collapse hides only the message list. The composer, draft images, and controls stay available.",
-        "Long message text previews two lines. Show more reveals the full text; Show less restores the preview without changing the queued payload.",
+        "Press Enter to queue text or images for after the active turn.",
+        "Choose Steer now to include a queued message in the next model request.",
+        "Take back a message to edit it, or remove it and use Undo while the queue is visible.",
+        "Use Show more to read a long message, or collapse the list to make room for the conversation.",
       ],
       style: [
-        "One fixed-size composer action changes between send and stop. With text or images it sends or queues; while a turn runs with an empty draft it stops. Steering appears only on the right of queued rows.",
-        "Each row shows Follow-up · After this turn or Steering · Next model request. A promoted row shows Steering queued and cannot be promoted twice.",
-        "The bounded list reserves space above the composer and scrolls at 180px. The collapsed header retains count, mode summary, and pause state.",
-        "Only overflowing text gets a disclosure control. Images and row actions remain separate from the text preview; the header stays visible while the list scrolls.",
+        "The header keeps the count, After this turn label and collapse control visible above the list.",
+        "The list scrolls at 180px. Each row shows its mode, a two-line text preview and any image thumbnails.",
+        "A message longer than 140 characters or three lines has a disclosure button.",
       ],
       logic: [
-        "Follow-ups wait for the active turn to finish, then start new turns in FIFO order. They are not injected into the current loop automatically.",
-        "Steering changes only the selected queued message. The current provider request and tools continue; the next model request consumes steering within the same turn. Other follow-ups keep their order and the unsent draft is untouched.",
-        "Keep promoted text and images visible until admission is confirmed. Admission failure retains that row and offers Retry steer without cancelling current work.",
-        "A vision-capable model permits up to three images per message, including image-only input. Model capability is revalidated at admission.",
-        "Taking back a row restores the entire draft. An existing draft moves into that queue position as a follow-up and pauses the queue for explicit review/resume.",
-        "The composer action stops only when the turn is running and the draft is empty. With text or images present, it sends or queues instead. Stopping pauses pending messages; steering itself never pauses other follow-ups.",
-        "Pending and failed steering are seeded review states. The Avalonia desktop and Rust agent implement follow-up turns, image-bearing queue rows, and steering at the next model request.",
+        "Steering changes only the selected row. Steering queued disables a second promotion while work continues.",
+        "Taking a message back moves its text and images into the composer. Any existing draft takes its place as a follow-up.",
+        "Stop turn is available with an empty draft. Ending the turn returns unconsumed steering to follow-up mode.",
       ],
     },
   },
@@ -188,12 +196,12 @@ const conversationGuides = {
         "Hover a thumbnail and use its close control to remove it before sending.",
       ],
       style: [
-        "Draft thumbnails use the 48px conversation thumbnail token; queued references use compact 36px by 32px thumbnails.",
+        "Draft thumbnails measure 48px square. Queued thumbnails measure 36px by 32px and submitted images measure 96px by 64px.",
         "Thumbnails use cover cropping and a strong border on hover.",
         "Submitted images remain associated with the visible user message and provider context.",
       ],
       logic: [
-        "Only models that advertise image input enable the attachment control; the illustrative specimen model is not a seeded runtime model.",
+        "A configured model with image support enables image input. Select deepseek-v4-pro to see a text-only model.",
         "Pending attachments stay local to the composer until send.",
         "Sent attachments become part of the durable user message and remain visible in its timeline row.",
       ],
@@ -204,17 +212,17 @@ const conversationGuides = {
       actions: [
         "Use the expand control in the composer footer when the compact field feels too small.",
         "Draft a multi-paragraph prompt in the larger modal surface.",
-        "Watch the character counter update live in the lower-right corner while you type.",
+        "Watch the character count update below the field on the left.",
       ],
       style: [
-        "The expanded composer keeps the graphite dialog language and a quieter title treatment than a destructive modal.",
+        "The dialog contains a multiline text field, character count, Close and Send message.",
         "The large textarea uses the same UI type as the compact composer, but grows into an immersive drafting surface.",
         "With the title and close affordance hidden, the drafting surface starts at the same 20px inset as the modal's horizontal edges.",
         "The live character count sits below the drafting field on the left, aligned with its content edge.",
       ],
       logic: [
         "The modal edits the same draft as the compact composer so closing it does not lose work.",
-        "The expanded state is a conversation-surface behavior, not a separate page or workflow.",
+        "Enter inserts a line break. Use Send message to submit the draft.",
         "Sending from the expanded composer uses the same submission path as the compact composer.",
       ],
     },
@@ -262,41 +270,62 @@ const conversationGuides = {
   },
 };
 
+function ConversationSpecimen(props) {
+  const [showChanges, setShowChanges] = useState(false);
+  const drawer = useRef(null);
+  const openChanges = () => {
+    setShowChanges(true);
+    window.requestAnimationFrame(() => drawer.current?.scrollIntoView({ block: "nearest" }));
+  };
+  return (
+    <>
+      <ConversationPanel standalone {...props} onViewChanges={openChanges} />
+      {showChanges && (
+        <div ref={drawer} className="workspace-conversation-diff">
+          <TurnDiffPanel standalone turnId="0198e82c" onClose={() => setShowChanges(false)} />
+        </div>
+      )}
+    </>
+  );
+}
+
 export function WorkspaceConversationPage() {
   const [openGuide, setOpenGuide] = useState(null);
-  const viewChanges = () => {
-    window.location.hash = "/projects/desktop/workspace/source-control";
-  };
   const states = [
     {
       id: "noSession",
       title: "No session selected",
       description: "Nothing is selected, so the conversation surface is empty.",
       side: "right",
-      content: <ConversationPanel standalone state="no-session" />,
+      content: <ConversationSpecimen state="no-session" />,
     },
     {
       id: "newSession",
       title: "New session",
       description: "A session is ready for its first message.",
       side: "left",
-      content: <ConversationPanel standalone state="new-session" />,
+      content: <ConversationSpecimen state="new-session" />,
+    },
+    {
+      id: "archived",
+      title: "Archived session",
+      description: "The conversation remains readable after archiving.",
+      side: "right",
+      content: <ConversationSpecimen state="archived" />,
     },
     {
       id: "modelUnavailable",
       title: "Model unavailable",
       description: "The selected provider has no API key, so new messages cannot be sent.",
       side: "left",
-      content: (
-        <ConversationPanel standalone state="model-unavailable" onViewChanges={viewChanges} />
-      ),
+      content: <ConversationSpecimen state="model-unavailable" />,
     },
     {
       id: "waiting",
       title: "Waiting for input",
       description: "A completed turn is waiting for the next instruction.",
       side: "right",
-      content: <ConversationPanel standalone state="content-waiting" onViewChanges={viewChanges} />,
+      content: <ConversationSpecimen state="content-waiting" />,
     },
     {
       id: "intermediateAssistant",
@@ -304,16 +333,14 @@ export function WorkspaceConversationPage() {
       description:
         "A quieter in-turn update keeps progress context secondary to the final response.",
       side: "right",
-      content: (
-        <ConversationPanel standalone state="intermediate-assistant" onViewChanges={viewChanges} />
-      ),
+      content: <ConversationSpecimen state="intermediate-assistant" />,
     },
     {
       id: "updating",
       title: "Session updating",
       description: "The active turn is streaming work and tool activity.",
       side: "left",
-      content: <ConversationPanel standalone state="content-updating" />,
+      content: <ConversationSpecimen state="content-updating" />,
     },
     {
       id: "followupSteering",
@@ -322,11 +349,9 @@ export function WorkspaceConversationPage() {
         "Send a follow-up by default. Choose Steer now on a queued row to guide the current turn at its next model request.",
       side: "right",
       content: (
-        <ConversationPanel
-          standalone
+        <ConversationSpecimen
           state="queued-input"
           initialAttachments={[sampleConversationAttachments[1]]}
-          imageInputEnabled
         />
       ),
     },
@@ -334,14 +359,11 @@ export function WorkspaceConversationPage() {
       id: "longQueuedMessages",
       guideId: "followupSteering",
       title: "Follow-up and steering · long messages",
-      description:
-        "Long text previews two lines. Expand a message to read it in the bounded list; images and Steer now remain available.",
+      description: "Expand a two-line preview to read the full instruction and inspect its images.",
       side: "right",
       content: (
-        <ConversationPanel
-          standalone
+        <ConversationSpecimen
           state="queued-input"
-          imageInputEnabled
           initialQueuedMessages={[
             {
               id: "long-queued-1",
@@ -366,11 +388,9 @@ export function WorkspaceConversationPage() {
         "Only the queued messages fold into their header. The composer, draft image, and sending controls remain unchanged.",
       side: "right",
       content: (
-        <ConversationPanel
-          standalone
+        <ConversationSpecimen
           state="queued-input"
           initialAttachments={[sampleConversationAttachments[1]]}
-          imageInputEnabled
           initialQueueCollapsed
         />
       ),
@@ -380,32 +400,13 @@ export function WorkspaceConversationPage() {
       guideId: "followupSteering",
       title: "Steering · pending",
       description:
-        "The selected message waits for the next model request. Current output and tools continue; other messages remain follow-ups.",
+        "The selected message waits for the next model request. Other messages remain follow-ups.",
       side: "right",
       content: (
-        <ConversationPanel
-          standalone
+        <ConversationSpecimen
           state="queued-input"
           initialQueuedSteering="pending"
           initialAttachments={[sampleConversationAttachments[1]]}
-          imageInputEnabled
-        />
-      ),
-    },
-    {
-      id: "steeringFailed",
-      guideId: "followupSteering",
-      title: "Steering · admission failed",
-      description:
-        "The selected message and its images remain in the list. Retry steering from that row while current work continues.",
-      side: "right",
-      content: (
-        <ConversationPanel
-          standalone
-          state="queued-input"
-          initialQueuedSteering="failed"
-          initialAttachments={[sampleConversationAttachments[1]]}
-          imageInputEnabled
         />
       ),
     },
@@ -414,28 +415,25 @@ export function WorkspaceConversationPage() {
       title: "Assistant thinking",
       description: "A dedicated thinking phase replaces the generic three-dot running marker.",
       side: "right",
-      content: <ConversationPanel standalone state="content-thinking" />,
+      content: <ConversationSpecimen state="content-thinking" />,
     },
     {
       id: "retrying",
       title: "Request retry scheduled",
       description: "A temporary provider failure pauses the active turn before another request.",
       side: "left",
-      content: <ConversationPanel standalone state="content-retrying" />,
+      content: <ConversationSpecimen state="content-retrying" />,
     },
     {
       id: "attachments",
       title: "Two images attached",
       description:
-        "A specimen-only image-capable model shows two thumbnails before and after sending.",
+        "The selected model supports images. Preview or remove the attached files before sending.",
       side: "right",
       content: (
-        <ConversationPanel
-          standalone
+        <ConversationSpecimen
           state="content-waiting"
           initialAttachments={sampleConversationAttachments}
-          imageInputEnabled
-          onViewChanges={viewChanges}
         />
       ),
     },
@@ -446,11 +444,9 @@ export function WorkspaceConversationPage() {
       description: "A completed user message keeps its image attachments in conversation history.",
       side: "right",
       content: (
-        <ConversationPanel
-          standalone
+        <ConversationSpecimen
           state="content-waiting"
           initialSentAttachments={sampleConversationAttachments}
-          onViewChanges={viewChanges}
         />
       ),
     },
@@ -459,23 +455,21 @@ export function WorkspaceConversationPage() {
       title: "Expanded composer",
       description: "A large drafting modal opens from the compact composer when requested.",
       side: "left",
-      content: (
-        <ConversationPanel standalone state="immersive-composer" onViewChanges={viewChanges} />
-      ),
+      content: <ConversationSpecimen state="immersive-composer" />,
     },
     {
       id: "liveToolStream",
       title: "Live tool output",
       description: "Click the single running command to open its detail in Tool activity.",
       side: "right",
-      content: <ConversationPanel standalone state="live-tool-stream" />,
+      content: <ConversationSpecimen state="live-tool-stream" />,
     },
     {
       id: "scrolledUp",
       title: "Scrolled up",
       description: "Earlier messages are in view and the newest message is below the viewport.",
       side: "left",
-      content: <ConversationPanel standalone state="scrolled-up" onViewChanges={viewChanges} />,
+      content: <ConversationSpecimen state="scrolled-up" />,
     },
   ];
   return (

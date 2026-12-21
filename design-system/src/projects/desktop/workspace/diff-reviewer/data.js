@@ -1,10 +1,18 @@
-// Illustrative Git comparisons for the design review surface.
-const context = (lines) => ({ kind: "context", lines });
-const change = (before, after) => ({ kind: "change", before, after });
+export const statusNames = {
+  M: "Modified",
+  A: "Added",
+  D: "Deleted",
+  R: "Renamed",
+  "?": "Untracked",
+};
 
-function comparison(path, status, icon, scopes, sections, extra = {}) {
-  let oldLine = 1;
-  let newLine = 1;
+// A single edit script supplies the drawer, reviewer and file statistics.
+export const context = (lines) => ({ kind: "context", lines });
+export const change = (before, after) => ({ kind: "change", before, after });
+
+export function comparison(path, status, icon, scopes, sections, extra = {}) {
+  let oldLine = extra.oldStart ?? 1;
+  let newLine = extra.newStart ?? 1;
   let changes = 0;
   let additions = 0;
   let deletions = 0;
@@ -31,7 +39,21 @@ function comparison(path, status, icon, scopes, sections, extra = {}) {
     }));
     return { id: `block-${index}`, kind: section.kind, changeIndex, rows };
   });
-  return { path, status, icon, scopes, blocks, changes, additions, deletions, ...extra };
+  return {
+    path,
+    status,
+    statusLetter: status === "?" ? "A" : status,
+    kind: statusNames[status].toLowerCase(),
+    icon,
+    scopes,
+    staged: scopes.includes("staged"),
+    unstaged: scopes.includes("unstaged"),
+    blocks,
+    changes,
+    additions,
+    deletions,
+    ...extra,
+  };
 }
 
 const layoutRules = [
@@ -234,13 +256,11 @@ export const deepComparisons = [
   "README.md",
 ].map((path) => ({ ...comparisons[0], path, icon: path.endsWith(".java") ? "java" : "file" }));
 
-export const statusNames = {
-  M: "Modified",
-  A: "Added",
-  D: "Deleted",
-  R: "Renamed",
-  "?": "Untracked",
-};
+export const gitScopes = [
+  ["all", "All"],
+  ["staged", "Staged"],
+  ["unstaged", "Unstaged"],
+];
 
 export const comparisonSides = {
   all: ["HEAD", "Working tree"],

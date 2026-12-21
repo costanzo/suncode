@@ -1,28 +1,63 @@
 // Conversation fixtures used by the desktop workspace specimens.
 
-export const workspaceModelGroups = [
-  { id: "openai", label: "OpenAI", models: ["gpt-5.6-sol", "gpt-5.5"] },
-  { id: "claude", label: "Claude", models: ["claude-sonnet-5", "claude-opus-5"] },
-  { id: "deepseek", label: "DeepSeek", models: ["deepseek-v4-flash", "deepseek-v4-pro"] },
-  { id: "qwen", label: "Qwen", models: ["qwen3.8-max", "qwen3.8-flash"] },
-  {
-    id: "xai",
-    label: "xAI",
-    models: ["grok-4.7", "grok-4.6", "grok-4.5", "grok-4.3", "grok-build-0.1"],
-  },
-  {
-    id: "minimax",
-    label: "MiniMax",
-    models: ["MiniMax-M3.1-Flash-Preview", "MiniMax-M3"],
-  },
-  { id: "meta", label: "Meta", models: ["muse-wonder-1.0", "muse-spark-1.3"] },
-  { id: "mimo", label: "Xiaomi MiMo", models: ["mimo-v2.6-pro", "mimo-v2.6-flash"] },
-];
+import { providerCatalog } from "../../settings/data/catalog.js";
+
+export const workspaceModelGroups = Object.entries(providerCatalog).map(
+  ([id, { label, models, keyPreview }]) => ({ id, label, models, configured: Boolean(keyPreview) }),
+);
+
+// Match the model capabilities in the desktop catalog (llm_model.sql).
+const standardEfforts = ["LOW", "MEDIUM", "HIGH", "XHIGH", "MAX"];
+const flashEfforts = ["LOW", "HIGH", "MAX"];
+const grokEfforts = ["LOW", "MEDIUM", "HIGH", "XHIGH"];
+const providerEfforts = {
+  openai: ["NONE", ...standardEfforts],
+  claude: standardEfforts,
+  gemini: ["LOW", "MEDIUM", "HIGH"],
+  meta: ["MINIMAL", ...standardEfforts],
+  mimo: ["NONE", "HIGH"],
+};
+const modelEfforts = {
+  "deepseek-v4-flash": flashEfforts,
+  "qwen4-max": ["LOW", "HIGH", "XHIGH"],
+  "glm-5.2": ["HIGH", "MAX"],
+  "glm-5.3": flashEfforts,
+  "glm-5.3-flash": flashEfforts,
+  "gpt-6.2-astra": standardEfforts,
+  "gpt-6.2-sol": standardEfforts,
+  "kimi-k3": flashEfforts,
+  "kimi-k3.1-pro": flashEfforts,
+  "kimi-k3.1-pro-highspeed": flashEfforts,
+  "gemini-3.6-flash": ["MINIMAL", "LOW", "MEDIUM", "HIGH"],
+  "grok-4.7": grokEfforts,
+  "grok-4.6": grokEfforts,
+  "grok-4.5": ["LOW", "MEDIUM", "HIGH"],
+  "grok-4.3": ["NONE", ...grokEfforts],
+  "MiniMax-M4": standardEfforts,
+  "MiniMax-M3.1-Flash": standardEfforts,
+  "MiniMax-M3.1-Flash-Preview": standardEfforts,
+};
+const textOnly = new Set(["deepseek-v4-pro", "glm-5.2", "glm-5.3", "MiniMax-M4", "hy4-preview"]);
+
+export function composerModel(model) {
+  const group = workspaceModelGroups.find((provider) => provider.models.includes(model));
+  return {
+    configured: group?.configured ?? false,
+    vision: Boolean(group) && !textOnly.has(model),
+    efforts: modelEfforts[model] ?? providerEfforts[group?.id] ?? [],
+  };
+}
+
+// A model change retains a compatible effort, otherwise the catalog's first choice wins.
+export function modelSelection(model = "gpt-5.6-sol", effort) {
+  const { efforts } = composerModel(model);
+  return { model, effort: efforts.includes(effort) ? effort : (efforts[0] ?? "") };
+}
 
 export const runningConversationToolCalls = [
   {
     icon: "terminal",
-    title: "Run mvn compile for the workspace shell specimen",
+    title: "Run shell command",
     state: "Running",
     tone: "running",
     request: "mvn -pl design-system compile",
@@ -64,4 +99,24 @@ export const workspaceConversationExample = {
   response:
     "I split Workspace into a complete composition and focused pages for sessions, explorer, conversation, review, source control, and provider trace.",
   tools: runningConversationToolCalls,
+};
+
+export const conversationExamples = {
+  approval: {
+    prompt: "Check the provider migration and verify the design system still builds.",
+    progress: "I’ll run vite build in the design-system directory to check the updated panels.",
+    tools: [{ title: "Run shell command", tone: "running", toolIndex: 0 }],
+  },
+  question: {
+    prompt: "Adjust the focused trace layout for narrow windows.",
+    progress: "I need to confirm how the trace should behave at smaller widths.",
+  },
+  failed: {
+    prompt: "Check the provider connection before running the migration.",
+  },
+  archived: {
+    prompt: "Summarize the previous release.",
+    response: "The release introduced session history, project navigation and provider settings.",
+    changes: null,
+  },
 };

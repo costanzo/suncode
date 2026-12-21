@@ -1,18 +1,10 @@
 @media (max-width: 1100px) {
-  .workspace-window-body .workspace-main-row > .workspace-review,
-  .workspace-window-body .workspace-main-row > .workspace-child-sessions {
-    display: none;
-  }
   .workspace-trace-metrics {
     grid-template-columns: repeat(3, 1fr);
   }
 }
 
 @media (max-width: 860px) {
-  .workspace-window-body .workspace-main-row > .workspace-sessions,
-  .workspace-window-body .workspace-main-row > .workspace-explorer {
-    display: none;
-  }
   .workspace-git-body {
     grid-template-columns: 230px 1px minmax(0, 1fr);
   }
@@ -40,10 +32,9 @@
     border-top: 1px solid var(--border);
   }
   .workspace-git > header {
-    grid-template-columns: 16px 8px minmax(0, 1fr) minmax(
-        120px,
-        210px
-      ) 8px 26px 8px 26px 8px 26px 8px 26px;
+    grid-template-columns:
+      16px 8px minmax(0, 1fr) minmax(120px, 210px)
+      8px 26px 8px 26px 8px 26px 8px 26px;
     gap: 0;
   }
   .workspace-git > header > .workspace-git-icon {
@@ -75,9 +66,6 @@
 }
 
 @media (max-width: 620px) {
-  .workspace-window {
-    min-height: 540px;
-  }
   .workspace-titlebar,
   .workspace-focused-titlebar {
     grid-template-columns: minmax(0, 1fr) minmax(120px, 1fr) minmax(0, 1fr);
@@ -98,15 +86,6 @@
   }
   .content-switcher-menu {
     width: min(340px, calc(100vw - 24px));
-  }
-  .workspace-window-body {
-    min-height: 480px;
-  }
-  .workspace-window-body .workspace-gutter {
-    display: none;
-  }
-  .workspace-main-stack > .workspace-drawer {
-    display: none;
   }
   .workspace-conversation {
     min-width: 0;
@@ -162,38 +141,6 @@
   }
   .workspace-composer-modal-content textarea {
     min-height: 320px;
-  }
-  .workspace-statusbar {
-    padding-left: 12px;
-  }
-  .workspace-statusbar > div:first-child b,
-  .workspace-statusbar > div:first-child span,
-  .workspace-statusbar > div:first-child i,
-  .workspace-statusbar > div:last-child span {
-    display: none;
-  }
-  .workspace-statusbar > div:last-child .workspace-mcp-status,
-  .workspace-statusbar > div:last-child .workspace-mcp-progress,
-  .workspace-statusbar > div:last-child .workspace-mcp-progress > span {
-    display: inline-flex;
-  }
-  .workspace-statusbar > div:last-child .workspace-mcp-progress > span {
-    display: block;
-  }
-  .workspace-statusbar > div:last-child .workspace-remote-server-status {
-    display: inline-flex;
-  }
-  .workspace-statusbar > div:last-child .workspace-remote-server-status > code {
-    display: none;
-  }
-  .workspace-mcp-status {
-    min-width: 0;
-  }
-  .workspace-mcp-status-label {
-    display: none;
-  }
-  .workspace-mcp-progress {
-    width: 36px;
   }
   .workspace-mcp-specimen-grid {
     grid-template-columns: 1fr;

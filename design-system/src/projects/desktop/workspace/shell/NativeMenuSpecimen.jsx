@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { composerModel, modelSelection, workspaceModelGroups } from "../data/conversation.js";
 import { Icon } from "../../../../shared/Icon.jsx";
 import { WindowsMenuBar } from "./WindowsMenuBar.jsx";
 
@@ -7,17 +8,24 @@ export function NativeMenuSpecimen({
   presentation = "reference",
   renderPreview,
   browserUseEnabled = true,
+  sessionContext,
+  selection,
+  onSelectionChange,
+  gitAvailable = true,
 }) {
   const windows = presentation === "windows" || presentation === "ubuntu";
   const [platform, setPlatform] = useState(windows ? "Windows / Linux" : "macOS");
-  const [context, setContext] = useState("active");
+  const [sampleContext, setContext] = useState("active");
+  const context = sessionContext ?? sampleContext;
   const [selectedMenu, setSelectedMenu] = useState("View");
   const [left, setLeft] = useState("Sessions");
   const [right, setRight] = useState("Review");
   const [drawer, setDrawer] = useState("");
   const [navigation, setNavigation] = useState(true);
-  const [model, setModel] = useState("gpt-5.6-sol");
-  const [effort, setEffort] = useState("medium");
+  const [localSelection, setLocalSelection] = useState(() => modelSelection());
+  const { model, effort } = selection ?? localSelection;
+  const changeSelection = onSelectionChange ?? setLocalSelection;
+  const { configured, efforts } = composerModel(model);
   const [feedback, setFeedback] = useState("");
   const mac = platform === "macOS";
   const command = mac ? "⌘" : "Ctrl+";
@@ -40,11 +48,24 @@ export function NativeMenuSpecimen({
       row("Archived Sessions", !project, { children: context === "empty" ? empty("No Archived Sessions") : [row("Previous design review", false, { checked: context === "archived", radio: true })] }), null,
       row("Focus Conversation", !editable)],
     Session: [row("New Session…", !project || context === "loading", { shortcut: `${command}N` }), row("Rename Session…", !editable), row("Archive Session…", !idle),
-      row("Restore Archived Session…", context !== "archived"), row("Delete Archived Session Permanently…", context !== "archived"), null, row("Retry Last Turn", !idle),
-      row("Undo Agent Changes…", !idle, { children: context === "empty" ? empty("No Restorable Changes") : [row("turn-0198 — 2 files")] })],
+      row("Restore Archived Session…", context !== "archived"), row("Delete Archived Session Permanently…", context !== "archived")],
     Agent: [row("Stop Current Turn", !["running", "approval", "question"].includes(context)), null,
-      row("Model", !editable, { children: [row("OpenAI", false, { children: ["gpt-5.6-sol", "gpt-5.6"].map(label => row(label, !editable, { checked: model === label, radio: true, action: () => setModel(label) })) })] }),
-      row("Reasoning Effort", !editable, { children: ["low", "medium", "high"].map(label => row(label, !editable, { checked: effort === label, radio: true, action: () => setEffort(label) })) }), null,
+      row("Model", !editable, {
+        children: workspaceModelGroups.map((provider) => row(provider.label, !editable, {
+          children: provider.models.map((label) => row(label, !editable, {
+            checked: model === label,
+            radio: true,
+            action: () => changeSelection(modelSelection(label, effort)),
+          })),
+        })),
+      }),
+      row("Reasoning Effort", !editable || !configured || !efforts.length, {
+        children: efforts.length ? efforts.map((label) => row(label, !editable || !configured, {
+          checked: effort === label,
+          radio: true,
+          action: () => changeSelection({ model, effort: label }),
+        })) : empty("Unavailable for This Model"),
+      }), null,
       row("Show Pending Approval", context !== "approval"), row("Show Pending Question", context !== "question")],
     View: [row("Sessions", !project, { checked: navigation && left === "Sessions", action: () => { setNavigation(!(navigation && left === "Sessions")); setLeft("Sessions"); } }),
       row("Explorer", !project, { checked: navigation && left === "Explorer", action: () => { setNavigation(!(navigation && left === "Explorer")); setLeft("Explorer"); } }),
@@ -57,7 +78,7 @@ export function NativeMenuSpecimen({
         checked: right === label,
         action: () => setRight(right === label ? "" : label),
       })), null,
-      ...(context === "no-git" ? [] : [row("Source Control", !project, { checked: drawer === "Source Control", shortcut: `${command}9`, action: () => setDrawer(drawer === "Source Control" ? "" : "Source Control") })]),
+      ...(!gitAvailable || context === "no-git" ? [] : [row("Source Control", !project, { checked: drawer === "Source Control", shortcut: `${command}9`, action: () => setDrawer(drawer === "Source Control" ? "" : "Source Control") })]),
       ...["Provider Trace", "Tool Activity"].map(label => row(label, !session, { checked: drawer === label, action: () => setDrawer(drawer === label ? "" : label) }))],
     Window: [row("Minimize", false, { shortcut: `${command}M` }), row("Zoom"), row("Full Screen", false, { checked: false }), null,
       row("Merge All Windows", !project), row("Open Windows", false, { children: [row(project ? "suncode" : "SunCode", false, { checked: true, radio: true }), row("design-system")] })],
@@ -151,7 +172,7 @@ export function NativeMenuSpecimen({
           <p>View checks follow stored pane destinations. A constrained window may temporarily hide a checked pane. Source Control disappears when Git is unavailable.</p>
           <p>{mac ? "About and Settings belong to the macOS application menu. System lifecycle entries remain platform-owned." : "File owns Settings; Help owns About. This specimen records command placement; macOS owns the native global menu rendering."}</p>
           <p>Edit represents selected read-only text. Writable text controls enable their supported Undo, Redo, Cut, and Paste operations.</p>
-          <p>Archive, restore, permanent delete, and checkpoint undo keep their existing confirmation dialogs. Pending-request commands navigate without approving or answering.</p>
+          <p>Archive, restore, and permanent delete keep their existing confirmation dialogs. Pending-request commands navigate without approving or answering.</p>
           <p role="status">{feedback}</p>
         </div>
       </div>

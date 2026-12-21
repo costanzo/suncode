@@ -3,7 +3,8 @@ import { NativeWindowFrame } from "../../../../platforms/desktop/components/titl
 import { Icon } from "../../../../shared/Icon.jsx";
 import { ChangedFileTree } from "./ChangedFileTree.jsx";
 import { DiffDocument } from "./DiffDocument.jsx";
-import { comparisons, comparisonsByRange, comparisonSides, deepComparisons } from "./data.js";
+import { completedTurnId, repositoryBranch, turnFiles } from "../data/review.js";
+import { comparisonsByRange, comparisonSides, deepComparisons, gitScopes } from "./data.js";
 
 function Action({ icon, label, disabled, onClick }) {
   return (
@@ -22,19 +23,29 @@ function Action({ icon, label, disabled, onClick }) {
 
 export function DiffReviewerWindow({
   initialState = "ready",
+  initialScope = "all",
+  initialPath,
+  turnId = completedTurnId,
   platform = "macos",
   source = "git",
   onClose,
 }) {
-  const [scope, setScope] = useState("all");
-  const [state, setState] = useState(initialState === "deep" ? "ready" : initialState);
-  const filesByRange =
-    initialState === "deep"
-      ? { all: deepComparisons, staged: deepComparisons, unstaged: deepComparisons }
-      : comparisonsByRange;
-  const [selectedPath, setSelectedPath] = useState(
-    initialState === "binary" ? comparisons.at(-1).path : filesByRange.all[0].path,
-  );
+  const historical = source === "turn";
+  const [scope, setScope] = useState(historical ? "all" : initialScope);
+  const [state, setState] = useState(initialState);
+  function rangeFiles(range) {
+    if (initialState === "clean") return [];
+    if (historical) return turnFiles(turnId, initialState);
+    return initialState === "deep" ? deepComparisons : comparisonsByRange[range];
+  }
+  const files = rangeFiles(scope);
+  const [selectedPath, setSelectedPath] = useState(() => {
+    const requested =
+      initialState === "binary"
+        ? files.find((file) => file.binary)
+        : files.find((file) => file.path === initialPath);
+    return (requested ?? files[0])?.path;
+  });
   const [activeChange, setActiveChange] = useState(0);
   const [expanded, setExpanded] = useState(new Set());
   const [treeWidth, setTreeWidth] = useState(null);
@@ -55,16 +66,14 @@ export function DiffReviewerWindow({
     [],
   );
 
-  const files = state === "clean" ? [] : filesByRange[scope];
   const file = state === "unselected" ? null : files.find((item) => item.path === selectedPath);
-  const displayed =
-    state === "limited" && file ? { ...file, blocks: file.blocks.slice(0, 3), changes: 1 } : file;
-  const readable =
-    displayed &&
-    !displayed.binary &&
-    (state === "ready" || state === "binary" || state === "limited");
-  const [leftTitle, rightTitle] =
-    source === "turn" ? ["Before turn", "After turn"] : comparisonSides[scope];
+  const limited = initialState === "limited" && file?.changes > 0 && file === files[0];
+  const displayed = limited ? { ...file, blocks: file.blocks.slice(0, 3), changes: 1 } : file;
+  const loaded = state !== "loading" && state !== "error";
+  const readable = loaded && displayed?.changes > 0;
+  const [leftTitle, rightTitle] = historical
+    ? ["Before turn", "After turn"]
+    : comparisonSides[scope];
 
   function selectFile(path) {
     clearTimeout(refreshTimer.current);
@@ -76,10 +85,10 @@ export function DiffReviewerWindow({
   }
 
   function changeScope(value) {
+    if (scope === value) return;
     setScope(value);
-    const nextFiles = filesByRange[value];
+    const nextFiles = rangeFiles(value);
     selectFile(nextFiles.find((item) => item.path === selectedPath)?.path ?? nextFiles[0]?.path);
-    if (state === "clean") setState("clean");
   }
 
   function navigate(index) {
@@ -133,12 +142,11 @@ export function DiffReviewerWindow({
   }
 
   function refresh() {
-    const settled = ["error", "loading"].includes(state) ? "ready" : state;
     initialChange.current = activeChange;
     setState("loading");
     clearTimeout(refreshTimer.current);
     refreshTimer.current = setTimeout(() => {
-      setState(settled);
+      setState("ready");
     }, 450);
   }
 
@@ -148,34 +156,17 @@ export function DiffReviewerWindow({
   }, [selectedPath, scope, readable]);
 
   let message;
-  if (state === "loading")
-    message = ["activity", "Reading changes…", "Loading the selected comparison."];
-  else if (state === "error")
-    message = [
-      "warning",
-      "Could not read this comparison",
-      "Refresh to retry the comparison read.",
-    ];
-  else if (state === "clean")
-    message = [
-      "check",
-      "No changes",
-      source === "turn"
-        ? "This turn changed no files, or its changes have expired."
-        : "There are no changed files in this Git range.",
-    ];
-  else if (!file)
-    message = [
-      "files",
-      "Select a changed file",
-      "Choose a file in the tree to compare its versions.",
-    ];
+  if (state === "loading") message = "Reading changes…";
+  else if (state === "error") message = "Could not read this comparison. Refresh to retry.";
+  else if (!files.length)
+    message = historical
+      ? "This turn changed no files, or its changes have expired."
+      : "No changes in this Git range.";
+  else if (!file) message = "Select a changed file.";
   else if (file.binary)
-    message = [
-      "file",
-      "Cannot compare this file",
-      "Text comparison is unavailable for binary files and document formats such as PDF and Excel.",
-    ];
+    message =
+      "Cannot compare this file. Text comparison is unavailable for binary files and document formats such as PDF and Excel.";
+  else if (!readable) message = "No textual differences.";
 
   return (
     <NativeWindowFrame
@@ -191,11 +182,7 @@ export function DiffReviewerWindow({
             <span>Turn changes</span>
           ) : (
             <div className="workspace-scope" role="group" aria-label="Git range">
-              {[
-                ["all", "All"],
-                ["staged", "Staged"],
-                ["unstaged", "Unstaged"],
-              ].map(([value, label]) => (
+              {gitScopes.map(([value, label]) => (
                 <button
                   key={value}
                   type="button"
@@ -211,7 +198,7 @@ export function DiffReviewerWindow({
           <span className="diff-reviewer-branch">
             {source === "git" && (
               <>
-                <Icon name="git" size={14} /> main
+                <Icon name="git" size={14} /> {repositoryBranch}
               </>
             )}
           </span>
@@ -230,9 +217,16 @@ export function DiffReviewerWindow({
           <aside className="diff-reviewer-sidebar" ref={sidebar}>
             <header>
               <strong>Changes</strong>
-              <span>{files.length} files</span>
+              <span>
+                {files.length} {files.length === 1 ? "file" : "files"}
+              </span>
             </header>
-            <ChangedFileTree files={files} selectedPath={file?.path} onSelect={selectFile} />
+            <ChangedFileTree
+              disabled={state === "loading"}
+              files={files}
+              selectedPath={file?.path}
+              onSelect={selectFile}
+            />
           </aside>
           <div
             className="diff-reviewer-divider"
@@ -266,9 +260,9 @@ export function DiffReviewerWindow({
           <section className="diff-reviewer-detail" aria-label="Selected file comparison">
             <header className="diff-reviewer-file-toolbar">
               <span className="diff-reviewer-path" title={file?.path}>
-                {file?.path ?? "Diff reviewer"}
+                {file?.path}
               </span>
-              {file && !file.binary && (
+              {loaded && file && !file.binary && (
                 <span className="diff-reviewer-stats">
                   <b>+{file.additions}</b>
                   <i>−{file.deletions}</i>
@@ -294,27 +288,23 @@ export function DiffReviewerWindow({
             </header>
             {file?.oldPath && (
               <div className="diff-reviewer-note">
-                Renamed from <code>{file.oldPath}</code>
+                <code title="Renamed from">{file.oldPath}</code>
               </div>
             )}
-            {state === "limited" && (
+            {loaded && limited && (
               <div className="diff-reviewer-note is-warning" role="status">
-                Preview truncated at the reading limit. Navigation covers the loaded differences.
+                Diff truncated at the review limit
+              </div>
+            )}
+            {initialState === "status-limited" && (
+              <div className="diff-reviewer-note is-warning" role="status">
+                The changed-file list has reached the reading limit.
               </div>
             )}
             {message ? (
-              <div
-                className={`diff-reviewer-message ${state === "error" ? "is-error" : ""}`}
-                role="status"
-              >
-                <Icon name={message[0]} size={24} />
-                <strong>{message[1]}</strong>
-                <span>{message[2]}</span>
-                {state === "error" && (
-                  <button type="button" className="button button-neutral compact" onClick={refresh}>
-                    Retry
-                  </button>
-                )}
+              <div className="diff-reviewer-message" role="status">
+                {state === "loading" && <progress aria-label={message} />}
+                <span>{message}</span>
               </div>
             ) : (
               <>

@@ -1,5 +1,6 @@
 .workspace-message {
-  max-width: 610px;
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-size: 12px;
   line-height: 1.62;
 }
@@ -7,55 +8,33 @@
 .workspace-message-user {
   align-self: flex-end;
   margin-left: auto;
-  max-width: 480px;
-  padding: 12px 14px;
+  max-width: min(480px, 100%);
+  padding: 10px var(--space-3);
+  line-height: 19px;
   background: var(--surface-hover);
   border: 1px solid var(--border);
   border-radius: 14px;
 }
 
-.workspace-message-overflow-row {
-  display: flex;
-  justify-content: flex-end;
-  margin-left: auto;
-  max-width: 100%;
-}
-
-.workspace-message-overflow-row .workspace-message-user {
-  min-width: 0;
+.workspace-message-user p {
+  margin: 0;
+  white-space: pre-wrap;
 }
 
 .workspace-message-overflow-content {
-  position: relative;
-  display: -webkit-box;
-  padding-right: 62px;
+  max-height: 114px;
   overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 5;
-  line-clamp: 5;
-}
-
-.workspace-message-overflow-text {
-  display: inline;
-  white-space: pre-line;
 }
 
 .workspace-message-view-more {
-  display: inline-grid;
-  position: absolute;
-  width: max-content;
-  min-width: 52px;
-  height: 18px;
-  margin: 0;
-  padding: 0 2px;
-  place-items: center;
-  color: var(--accent);
+  display: block;
+  margin-top: 3px;
+  padding: 0;
   background: transparent;
+  color: var(--accent);
   border: 0;
-  font-size: 10px;
+  font-size: var(--conversation-caption-size);
   font-weight: 600;
-  line-height: 18px;
-  white-space: nowrap;
 }
 
 .workspace-message-view-more:hover {
@@ -167,32 +146,60 @@
 }
 
 .workspace-message-assistant {
-  position: relative;
-  color: var(--text-secondary);
-}
-
-.workspace-message-assistant-status {
-  max-width: 640px;
-  padding-bottom: 6px;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.6;
 }
 
 .workspace-message-assistant-intermediate {
-  max-width: 620px;
   color: var(--text-muted);
   font-size: 12px;
   line-height: 1.5;
 }
 
-.workspace-message-assistant-intermediate p {
-  margin: 0;
+.workspace-current-tool .workspace-active-tool {
+  grid-template-columns: minmax(0, 1fr) auto var(--space-4);
+  width: 100%;
+  min-height: 14px;
+  margin-top: 6px;
+  padding: 0;
+  background: transparent;
+  border-color: transparent;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.workspace-current-tool .workspace-active-tool:hover {
+  background: var(--surface-hover);
+}
+
+.workspace-current-tool .workspace-active-tool small {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 10px var(--font-ui);
+}
+
+.workspace-current-tool .workspace-active-tool small::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
 }
 
 .workspace-message-assistant p {
   margin: 0;
 }
 
+.workspace-message-footer .workspace-turn-summary.is-actionable {
+  height: auto;
+  font: 10px var(--font-ui);
+}
+
 .workspace-message-footer {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;

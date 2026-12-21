@@ -1,7 +1,17 @@
 .workspace-review.is-standalone {
   width: var(--workspace-review-width);
+  max-width: 100%;
   height: 524px;
   min-height: 524px;
+}
+
+.workspace-guide-state:has(.workspace-review-detail) {
+  grid-column: 1 / -1;
+}
+
+.workspace-review-detail,
+.workspace-review-reset {
+  margin-top: var(--space-3);
 }
 
 .workspace-review-heading.is-idle i {
@@ -36,11 +46,7 @@
 
 .workspace-review-heading.is-failed i {
   background: var(--danger);
-}
-
-.workspace-failure-card .btn {
-  width: 100%;
-  margin-top: 2px;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 18%, transparent);
 }
 
 .workspace-todo-card p .ds-icon {
@@ -57,10 +63,6 @@
 
 .workspace-todo-item.is-in-progress .ds-icon {
   color: var(--accent);
-}
-
-.workspace-todo-item.is-in-progress .ds-icon {
-  animation: workspace-status-pulse 1.4s ease-in-out infinite;
 }
 
 .workspace-todo-item.is-pending .ds-icon {
@@ -109,8 +111,4 @@
   min-width: 0;
   padding: 0 6px;
   font-size: 9px;
-}
-
-.workspace-review-heading.is-completed i {
-  background: var(--success);
 }

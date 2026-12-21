@@ -13,10 +13,15 @@
   flex: 1 1 480px;
   flex-direction: column;
   gap: 14px;
-  padding: 18px 24px 128px;
+  padding: 18px var(--space-6) var(--space-3);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
+}
+
+.workspace-conversation:has(> .workspace-composer-dock),
+.workspace-conversation.workspace-conversation-archived {
+  padding-bottom: var(--space-3);
 }
 
 .workspace-conversation-empty {
@@ -26,8 +31,19 @@
   padding: 24px;
 }
 
+.workspace-conversation .workspace-conversation-empty strong {
+  color: var(--text);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.workspace-conversation .workspace-conversation-empty span {
+  max-width: 100%;
+}
+
 .workspace-conversation-scroll {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   flex: 1 1 auto;
   min-height: 0;
   align-content: start;
@@ -54,8 +70,8 @@
 
 .workspace-scroll-to-bottom {
   position: absolute;
-  right: 34px;
-  bottom: 140px;
+  right: 0;
+  bottom: calc(100% + var(--space-2));
   display: grid;
   width: 30px;
   height: 30px;
@@ -145,4 +161,8 @@
   line-height: 1.4;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.workspace-conversation-diff {
+  margin-top: var(--space-2);
 }

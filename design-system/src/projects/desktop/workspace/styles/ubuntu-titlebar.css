@@ -75,19 +75,6 @@
   color: var(--text-secondary);
   font-size: 11px;
 }
-@container (max-width: 1100px) {
-  .workspace-window.is-ubuntu .workspace-main-row > .workspace-review,
-  .workspace-window.is-ubuntu .workspace-main-row > .workspace-child-sessions {
-    display: none;
-  }
-}
-@container (max-width: 860px) {
-  .workspace-window.is-ubuntu .workspace-main-row > .workspace-sessions,
-  .workspace-window.is-ubuntu .workspace-main-row > .workspace-explorer {
-    display: none;
-  }
-}
-
 @container (max-width: 860px) {
   .windows-menu-titlebar.is-ubuntu .project-switcher {
     max-width: var(--ubuntu-menu-project-compact-width);

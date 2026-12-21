@@ -1,11 +1,15 @@
 import { Icon } from "../../../../shared/Icon.jsx";
 
-export function TurnChangeSummary({ added, deleted, edited, onViewChanges }) {
+export function TurnChangeSummary({ added = 0, edited = 0, deleted = 0, onViewChanges }) {
+  if (added + edited + deleted === 0) return null;
   const stats = [
     ["added", added, "is-added"],
-    ["deleted", deleted, "is-deleted"],
     ["edited", edited, "is-edited"],
   ];
+  if (deleted > 0) stats.push(["deleted", deleted, "is-deleted"]);
+  const description = stats
+    .map(([label, count]) => `${count} ${count === 1 ? "file" : "files"} ${label}`)
+    .join(", ");
   const content = (
     <>
       <span className="workspace-turn-summary-heading">
@@ -27,7 +31,7 @@ export function TurnChangeSummary({ added, deleted, edited, onViewChanges }) {
       <div
         className="workspace-turn-summary"
         role="status"
-        aria-label={`Turn complete: ${added} files added, ${deleted} files deleted, ${edited} files edited`}
+        aria-label={`Turn complete: ${description}`}
       >
         {content}
       </div>
@@ -37,7 +41,7 @@ export function TurnChangeSummary({ added, deleted, edited, onViewChanges }) {
     <button
       type="button"
       className="workspace-turn-summary is-actionable"
-      aria-label={`View changes from this turn: ${added} files added, ${deleted} files deleted, ${edited} files edited`}
+      aria-label={`View changes from this turn: ${description}`}
       title="View turn changes"
       onClick={onViewChanges}
     >

@@ -1,1 +1,5 @@
-export { ConversationPanel, sampleConversationAttachments } from "./ConversationPanel.jsx";
+export {
+  ConversationPanel,
+  sampleConversationAttachments,
+  useConversationSessions,
+} from "./ConversationPanel.jsx";

@@ -95,7 +95,8 @@
   border-color: var(--accent-border);
 }
 
-.workspace-panel.is-compact {
+.workspace-sessions.is-compact,
+.workspace-explorer.is-compact {
   width: var(--workspace-navigation-width);
   flex: 0 0 var(--workspace-navigation-width);
 }

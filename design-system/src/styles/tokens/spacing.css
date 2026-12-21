@@ -35,6 +35,18 @@
   --ubuntu-titlebar-height: 36px;
   --ubuntu-caption-target-width: 32px;
   --ubuntu-caption-circle-size: 20px;
+  --workspace-window-height: 900px;
+  --workspace-window-min-height: 620px;
+  --workspace-gutter-width: 34px;
+  --workspace-footer-height: 20px;
+  --workspace-drawer-height: 360px;
+  --workspace-diff-progress-width: 120px;
+  --workspace-diff-progress-height: 3px;
+  --workspace-diff-list-min: 230px;
+  --workspace-diff-list-max: 260px;
+  --workspace-status-dot: 7px;
+  --workspace-status-gap: 5px;
+  --workspace-branch-width: 180px;
   --ubuntu-workspace-min-width: 620px;
   --ubuntu-menu-project-width: 200px;
   --ubuntu-menu-content-width: 280px;

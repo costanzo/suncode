@@ -1,8 +1,7 @@
 .workspace-window-body {
   display: flex;
   gap: 4px;
-  min-height: 590px;
-  padding: 4px;
+  min-height: 0;
 }
 
 .workspace-main-stack {
@@ -28,27 +27,46 @@
 }
 
 .workspace-main-stack > .workspace-git {
-  flex: 0 0 var(--workspace-git-height);
-  min-height: var(--workspace-git-min-height);
+  flex: 0 0 var(--workspace-drawer-height);
+  min-height: 0;
 }
 
-.workspace-main-stack > .workspace-trace {
-  flex: 0 0 var(--workspace-trace-height);
-  min-height: var(--workspace-trace-min-height);
+.workspace-main-stack > :is(.workspace-trace, .workspace-tool-activity) {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  flex: 0 0 var(--workspace-drawer-height);
+  min-height: 0;
 }
 
-.workspace-main-stack > .workspace-tool-activity {
-  flex: 0 0 var(--workspace-tool-height);
-  min-height: var(--workspace-tool-min-height);
+.workspace-main-stack
+  :is(.workspace-git-body, .workspace-trace-body, .workspace-tool-body, .workspace-tool-empty) {
+  height: auto;
+  min-height: 0;
 }
 
 .workspace-gutter {
   display: flex;
-  width: 26px;
-  flex: 0 0 26px;
+  width: var(--workspace-gutter-width);
+  flex: 0 0 var(--workspace-gutter-width);
   flex-direction: column;
   justify-content: space-between;
-  padding: 7px 0;
+  padding: var(--workspace-status-dot) var(--space-1);
+}
+
+.workspace-gutter .has-attention {
+  position: relative;
+}
+
+.workspace-gutter .has-attention::after {
+  content: "";
+  position: absolute;
+  top: calc(var(--space-1) / 2);
+  right: calc(var(--space-1) / 2);
+  width: var(--workspace-status-dot);
+  height: var(--workspace-status-dot);
+  border-radius: 50%;
+  background: var(--warning);
 }
 
 .workspace-gutter .ds-icon {
